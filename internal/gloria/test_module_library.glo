@@ -1,0 +1,11 @@
+private {
+    fn local_value() {
+        return 41
+    }
+}
+
+public {
+    fn public_value() {
+        return local_value()
+    }
+}
