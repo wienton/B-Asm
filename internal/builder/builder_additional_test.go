@@ -29,18 +29,6 @@ import (
 	"github.com/forgezero-cli/ForgeZero/internal/config"
 )
 
-func writeCSource(t *testing.T, dir, name, content string) string {
-	src := filepath.Join(dir, name+".c")
-	if err := os.WriteFile(src, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	obj := filepath.Join(dir, name+".o")
-	if out, err := exec.Command("gcc", "-c", src, "-o", obj).CombinedOutput(); err != nil {
-		t.Skipf("gcc -c failed: %v\n%s", err, out)
-	}
-	return obj
-}
-
 func TestConfigSpecifiesBuild(t *testing.T) {
 	cases := []struct {
 		name string
@@ -177,7 +165,7 @@ func TestBuildDirParallelStress(t *testing.T) {
 	var decls strings.Builder
 	var calls strings.Builder
 	for i := 0; i < count; i++ {
-		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("f%d.c", i)), []byte(fmt.Sprintf("int f%d(void) { return %d; }\n", i, i)), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("f%d.c", i)), fmt.Appendf(nil, "int f%d(void) { return %d; }\n", i, i), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		decls.WriteString(fmt.Sprintf("int f%d(void);\n", i))
