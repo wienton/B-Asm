@@ -1,0 +1,40 @@
+/*
+ * Copyright (c) 2026 forgezero-cli
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+module "collections.glo"
+
+fn main() {
+    let arena: ptr<Arena> = arena_new(256)
+    let values: ptr<Vector<u8>> = vector_new()
+    values.on(arena)
+    values.push(1)
+    values.push(2)
+    values.push(3)
+    values.push(4)
+    values.push(5)
+    values.push(6)
+    values.push(7)
+    values.push(8)
+    values.push(9)
+    let end: ptr<u8> = arena.alloc(1)
+    let ninth_ptr: ptr<u8> = end - 8
+    unsafe {
+        let value: u8 = peek(ninth_ptr)
+        return value
+    }
+}
