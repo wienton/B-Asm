@@ -38,25 +38,174 @@ const (
 	regR15 = 15
 )
 
+func appendRexW(out []byte, reg, rm int) []byte {
+	rex := byte(0x48)
+	if reg >= 8 {
+		rex |= 0x04
+	}
+	if rm >= 8 {
+		rex |= 0x01
+	}
+	return append(out, rex)
+}
+
 func emitMovRegToStack(out []byte, srcReg int, offset int) []byte {
-	modrm := byte(0x80 | (srcReg << 3) | 5)
-	out = append(out, 0x48, 0x89, modrm)
+	out = appendRexW(out, srcReg, 5)
+	modrm := byte(0x80 | ((srcReg & 7) << 3) | 5)
+	out = append(out, 0x89, modrm)
 	disp := int32(offset)
 	out = append(out, byte(disp), byte(disp>>8), byte(disp>>16), byte(disp>>24))
 	return out
 }
 
 func emitMovStackToReg(out []byte, dstReg int, offset int) []byte {
-	modrm := byte(0x80 | (dstReg << 3) | 5)
-	out = append(out, 0x48, 0x8B, modrm)
+	out = appendRexW(out, dstReg, 5)
+	modrm := byte(0x80 | ((dstReg & 7) << 3) | 5)
+	out = append(out, 0x8B, modrm)
 	disp := int32(offset)
 	out = append(out, byte(disp), byte(disp>>8), byte(disp>>16), byte(disp>>24))
 	return out
 }
 
+func emitMovXmmToStack(out []byte, xmmReg, offset int) []byte {
+	out = append(out, 0xF3)
+	if xmmReg >= 8 {
+		out = append(out, 0x44)
+	}
+	out = append(out, 0x0F, 0x11, 0x85|byte((xmmReg&7)<<3))
+	return appendInt32(out, int32(offset))
+}
+
+func emitMovStackToXmm(out []byte, xmmReg, offset int) []byte {
+	out = append(out, 0xF3)
+	if xmmReg >= 8 {
+		out = append(out, 0x44)
+	}
+	out = append(out, 0x0F, 0x10, 0x85|byte((xmmReg&7)<<3))
+	return appendInt32(out, int32(offset))
+}
+
+func emitZeroStackRange(out []byte, offset, size int) []byte {
+	out = emitMovImm64ToReg(out, regRAX, 0)
+	for index := 0; index < size; index++ {
+		out = emitMovByteRegToStack(out, regRAX, offset+index)
+	}
+	return out
+}
+
+func emitCopyStackRange(out []byte, destination, source, size int) []byte {
+	for index := 0; index < size; index++ {
+		out = emitMovzxByteStackToReg(out, regRAX, source+index)
+		out = emitMovByteRegToStack(out, regRAX, destination+index)
+	}
+	return out
+}
+
+func emitLeaRbpOffset(out []byte, destination, offset int) []byte {
+	out = appendRexW(out, destination, regRBP)
+	out = append(out, 0x8D, 0x85|byte((destination&7)<<3))
+	return appendInt32(out, int32(offset))
+}
+
+func emitMovByteRspToStack(out []byte, srcReg, offset int) []byte {
+	out = appendRexByte(out, srcReg, regRSP)
+	out = append(out, 0x88, 0x84|byte((srcReg&7)<<3), 0x24)
+	return appendInt32(out, int32(offset))
+}
+
+func emitMovRspToReg(out []byte, dstReg, offset int) []byte {
+	out = appendRexW(out, dstReg, regRSP)
+	out = append(out, 0x8B, 0x84|byte((dstReg&7)<<3), 0x24)
+	return appendInt32(out, int32(offset))
+}
+
+func emitMovRegToRsp(out []byte, srcReg, offset int) []byte {
+	out = appendRexW(out, srcReg, regRSP)
+	out = append(out, 0x89, 0x84|byte((srcReg&7)<<3), 0x24)
+	return appendInt32(out, int32(offset))
+}
+
+func emitMovzxByteRspToReg(out []byte, dstReg, offset int) []byte {
+	out = appendRexW(out, dstReg, regRSP)
+	out = append(out, 0x0F, 0xB6, 0x84|byte((dstReg&7)<<3), 0x24)
+	return appendInt32(out, int32(offset))
+}
+
+func emitMovByteRegToRsp(out []byte, srcReg, offset int) []byte {
+	out = appendRexByte(out, srcReg, regRSP)
+	out = append(out, 0x88, 0x84|byte((srcReg&7)<<3), 0x24)
+	return appendInt32(out, int32(offset))
+}
+
+func emitMovByteBaseToStack(out []byte, srcReg, baseReg, offset int) []byte {
+	out = appendRexByte(out, srcReg, baseReg)
+	out = append(out, 0x88, 0x80|byte((srcReg&7)<<3)|byte(baseReg&7))
+	return appendInt32(out, int32(offset))
+}
+
+func emitCopyStackToRspRange(out []byte, destination, source, size int) []byte {
+	for index := 0; index < size; index++ {
+		out = emitMovzxByteStackToReg(out, regRAX, source+index)
+		out = emitMovByteRspToStack(out, regRAX, destination+index)
+	}
+	return out
+}
+
+func emitCopyStackToBaseRange(out []byte, baseReg, destination, source, size int) []byte {
+	for index := 0; index < size; index++ {
+		out = emitMovzxByteStackToReg(out, regRAX, source+index)
+		out = emitMovByteBaseToStack(out, regRAX, baseReg, destination+index)
+	}
+	return out
+}
+
+func emitSubRsp(out []byte, size int) []byte {
+	out = append(out, 0x48, 0x81, 0xEC)
+	return appendInt32(out, int32(size))
+}
+
+func emitAddRsp(out []byte, size int) []byte {
+	out = append(out, 0x48, 0x81, 0xC4)
+	return appendInt32(out, int32(size))
+}
+
+func emitMovByteRegToStack(out []byte, srcReg int, offset int) []byte {
+	out = appendRexByte(out, srcReg, 5)
+	out = append(out, 0x88, 0x80|byte((srcReg&7)<<3)|5)
+	disp := int32(offset)
+	return appendInt32(out, disp)
+}
+
+func emitMovzxByteStackToReg(out []byte, dstReg int, offset int) []byte {
+	out = appendRexW(out, dstReg, 5)
+	out = append(out, 0x0F, 0xB6, 0x80|byte((dstReg&7)<<3)|5)
+	disp := int32(offset)
+	return appendInt32(out, disp)
+}
+
+func emitMovzxByteRegToReg(out []byte, srcReg, dstReg int) []byte {
+	out = appendRexW(out, dstReg, srcReg)
+	return append(out, 0x0F, 0xB6, 0xC0|byte((dstReg&7)<<3)|byte(srcReg&7))
+}
+
+func appendRexByte(out []byte, reg, rm int) []byte {
+	rex := byte(0x40)
+	if reg >= 8 {
+		rex |= 0x04
+	}
+	if rm >= 8 {
+		rex |= 0x01
+	}
+	if reg >= 4 || rm >= 8 {
+		out = append(out, rex)
+	}
+	return out
+}
+
 func emitCmpRegToReg(out []byte, src, dst int) []byte {
-	modrm := byte(0xC0 | (src << 3) | dst)
-	return append(out, 0x48, 0x39, modrm)
+	out = appendRexW(out, src, dst)
+	modrm := byte(0xC0 | ((src & 7) << 3) | (dst & 7))
+	return append(out, 0x39, modrm)
 }
 
 func emitCondJmp(out []byte, op byte) (int, []byte) {
@@ -65,7 +214,11 @@ func emitCondJmp(out []byte, op byte) (int, []byte) {
 }
 
 func emitMovImm64ToReg(out []byte, reg int, v uint64) []byte {
-	out = append(out, 0x48, 0xB8+byte(reg))
+	rex := byte(0x48)
+	if reg >= 8 {
+		rex |= 0x01
+	}
+	out = append(out, rex, 0xB8+byte(reg&7))
 	out = append(
 		out,
 		byte(v),
@@ -87,7 +240,14 @@ func emitMovImm16ToReg(out []byte, reg int, v uint16) []byte {
 }
 
 func emitMovImm8ToReg(out []byte, reg int, v byte) []byte {
-	out = append(out, 0xB0+byte(reg), v)
+	if reg >= 4 {
+		rex := byte(0x40)
+		if reg >= 8 {
+			rex |= 0x01
+		}
+		out = append(out, rex)
+	}
+	out = append(out, 0xB0+byte(reg&7), v)
 	return out
 }
 
@@ -112,28 +272,53 @@ func parseStringLiteral(str string) []byte {
 }
 
 func emitMovRegToReg(out []byte, src, dst int) []byte {
-	modrm := byte(0xC0 | (src << 3) | dst)
-	return append(out, 0x48, 0x89, modrm)
+	out = appendRexW(out, src, dst)
+	modrm := byte(0xC0 | ((src & 7) << 3) | (dst & 7))
+	return append(out, 0x89, modrm)
 }
 
 func emitAddRegToReg(out []byte, src, dst int) []byte {
-	modrm := byte(0xC0 | (src << 3) | dst)
-	return append(out, 0x48, 0x01, modrm)
+	out = appendRexW(out, src, dst)
+	modrm := byte(0xC0 | ((src & 7) << 3) | (dst & 7))
+	return append(out, 0x01, modrm)
 }
 
 func emitSubRegToReg(out []byte, src, dst int) []byte {
-	modrm := byte(0xC0 | (src << 3) | dst)
-	return append(out, 0x48, 0x29, modrm)
+	out = appendRexW(out, src, dst)
+	modrm := byte(0xC0 | ((src & 7) << 3) | (dst & 7))
+	return append(out, 0x29, modrm)
+}
+
+func emitAddReg8ToReg8(out []byte, src, dst int) []byte {
+	out = appendRexByte(out, src, dst)
+	return append(out, 0x00, 0xC0|byte((src&7)<<3)|byte(dst&7))
+}
+
+func emitSubReg8ToReg8(out []byte, src, dst int) []byte {
+	out = appendRexByte(out, src, dst)
+	return append(out, 0x28, 0xC0|byte((src&7)<<3)|byte(dst&7))
+}
+
+func emitAddImm8ToReg(out []byte, reg int, value byte) []byte {
+	out = appendRexByte(out, 0, reg)
+	return append(out, 0x80, 0xC0|byte(reg&7), value)
+}
+
+func emitSubImm8ToReg(out []byte, reg int, value byte) []byte {
+	out = appendRexByte(out, 0, reg)
+	return append(out, 0x80, 0xE8|byte(reg&7), value)
 }
 
 func emitAddImm64ToReg(out []byte, reg int, v uint64) []byte {
-	out = append(out, 0x48, 0x81, byte(0xC0|reg))
+	out = appendRexW(out, 0, reg)
+	out = append(out, 0x81, byte(0xC0|(reg&7)))
 	out = append(out, byte(v), byte(v>>8), byte(v>>16), byte(v>>24))
 	return out
 }
 
 func emitSubImm64ToReg(out []byte, reg int, v uint64) []byte {
-	out = append(out, 0x48, 0x81, byte(0xE8|reg))
+	out = appendRexW(out, 0, reg)
+	out = append(out, 0x81, byte(0xE8|(reg&7)))
 	out = append(out, byte(v), byte(v>>8), byte(v>>16), byte(v>>24))
 	return out
 }
@@ -210,22 +395,67 @@ func emitLowLevelPrint(out []byte, str string, kernelMode bool) []byte {
 }
 
 func peephole(ins []byte) []byte {
+	optimized, _ := peepholeWithOffsets(ins)
+	return optimized
+}
+
+func peepholeWithOffsets(ins []byte) ([]byte, []int) {
+	offsets := make([]int, len(ins)+1)
+	if hasRelativeBranches(ins) {
+		for index := range offsets {
+			offsets[index] = index
+		}
+		return ins, offsets
+	}
 	out := make([]byte, 0, len(ins))
 	i := 0
 	for i < len(ins) {
+		removed := 0
+		if i+4 <= len(ins) && ins[i] == 0x41 && ins[i+1] >= 0x50 && ins[i+1] <= 0x57 && ins[i+2] == 0x41 && ins[i+3] >= 0x58 && ins[i+3] <= 0x5F && ins[i+1]-0x50 == ins[i+3]-0x58 {
+			removed = 4
+		} else if i+2 <= len(ins) && ins[i] >= 0x50 && ins[i] <= 0x57 && ins[i+1] >= 0x58 && ins[i+1] <= 0x5F && ins[i]-0x50 == ins[i+1]-0x58 {
+			removed = 2
+		} else if i+7 <= len(ins) && ins[i]&0xF8 == 0x48 && ins[i+1] == 0x81 && ins[i+2]&0xF8 == 0xC0 && ins[i+3] == 0 && ins[i+4] == 0 && ins[i+5] == 0 && ins[i+6] == 0 {
+			removed = 7
+		}
+		if removed != 0 {
+			for index := i; index < i+removed; index++ {
+				offsets[index] = len(out)
+			}
+			i += removed
+			continue
+		}
 		if i+3 <= len(ins) && ins[i] == 0x48 && ins[i+1] == 0x89 {
 			mod := ins[i+2]
 			src := (mod >> 3) & 7
 			dst := mod & 7
 			if src == dst {
+				for index := i; index < i+3; index++ {
+					offsets[index] = len(out)
+				}
 				i += 3
 				continue
 			}
 		}
+		offsets[i] = len(out)
 		out = append(out, ins[i])
 		i++
 	}
-	return out
+	offsets[len(ins)] = len(out)
+	return out, offsets
+}
+
+func hasRelativeBranches(ins []byte) bool {
+	for index := 0; index < len(ins); index++ {
+		instruction := ins[index]
+		if instruction == 0xE8 || instruction == 0xE9 || instruction == 0xEB || instruction >= 0x70 && instruction <= 0x7F {
+			return true
+		}
+		if instruction == 0x0F && index+1 < len(ins) && ins[index+1] >= 0x80 && ins[index+1] <= 0x8F {
+			return true
+		}
+	}
+	return false
 }
 
 func emitPushReg(out []byte, reg int) []byte {
@@ -245,40 +475,6 @@ func emitPopReg(out []byte, reg int) []byte {
 	} else {
 		out = append(out, 0x58+byte(reg))
 	}
-	return out
-}
-
-func emitIn8WithPreserve(out []byte, portVal uint16) []byte {
-	out = emitPushReg(out, regRCX)
-	out = emitPushReg(out, regRDI)
-
-	out = emitMovImm16ToReg(out, regRDX, portVal)
-
-	out = append(out, 0xEC)
-
-	out = append(out, 0x48, 0x0F, 0xB6, 0xC0)
-
-	out = emitPopReg(out, regRDI)
-	out = emitPopReg(out, regRCX)
-
-	return out
-}
-
-func emitOut8WithPreserve(out []byte, portVal uint16, dataVal byte) []byte {
-	out = emitPushReg(out, regRCX)
-	out = emitPushReg(out, regRDI)
-	out = emitPushReg(out, regRAX)
-
-	out = emitMovImm16ToReg(out, regRDX, portVal)
-
-	out = emitMovImm8ToReg(out, regRAX, dataVal)
-
-	out = append(out, 0xEE)
-
-	out = emitPopReg(out, regRAX)
-	out = emitPopReg(out, regRDI)
-	out = emitPopReg(out, regRCX)
-
 	return out
 }
 
