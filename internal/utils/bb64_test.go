@@ -171,3 +171,22 @@ func BenchmarkHashBLAKE3(b *testing.B) {
 func hasBB64AVX2() bool {
 	return cpu.X86.HasAVX2
 }
+
+func hasBB64AVX512() bool {
+	return cpu.X86.HasAVX512F
+}
+
+func TestHashBB64AVX512MatchesScalar(t *testing.T) {
+	if !hasBB64AVX512() {
+		t.Skip("AVX512 unavailable")
+	}
+	rng := rand.New(rand.NewSource(19))
+	for size := 0; size < 1025; size++ {
+		data := make([]byte, size)
+		_, _ = rng.Read(data)
+		seed := uint64(size)*0x9e3779b97f4a7c15 + 11
+		if got, want := HashBB64AsmAVX512(data, seed), hashBB64Scalar(data, seed); got != want {
+			t.Fatalf("size %d: got %016x want %016x", size, got, want)
+		}
+	}
+}
