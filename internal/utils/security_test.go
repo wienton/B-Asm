@@ -117,6 +117,8 @@ func TestValidateCLIPathTraversal(t *testing.T) {
 		{"safe/path", false},
 		{"../etc/passwd", true},
 		{"/foo/../bar", true},
+		{"FZP_TEST/..out", false},
+		{"name..suffix/file", false},
 		{"normal.txt", false},
 	}
 	for _, tc := range cases {
@@ -321,6 +323,9 @@ func TestHashDirWithRootOutsideSymlink(t *testing.T) {
 	_, err := HashDirWithRoot(rootAbs, rootAbs)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+	if _, err := HashDirWithRoot(rootAbs, link); err == nil {
+		t.Fatal("external symlink target was accepted as a hash root")
 	}
 }
 
