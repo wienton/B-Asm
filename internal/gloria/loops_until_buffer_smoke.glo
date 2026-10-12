@@ -1,0 +1,9 @@
+fn main() {
+    let source: ptr<u8> = "ab,cde,f"
+    let source_len: u64 = 8
+    let total: u64 = 0
+    for part in source until "," {
+        total += part_len
+    }
+    return total
+}
