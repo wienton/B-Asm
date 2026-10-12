@@ -60,6 +60,30 @@ func TestDiscoverSourceFilesLinux(t *testing.T) {
 	}
 }
 
+func TestDiscoverSourceFilesSkipsGeneratedTrees(t *testing.T) {
+	root := t.TempDir()
+	for _, directory := range []string{".git", ".fz_objs", ".fz_cache"} {
+		path := filepath.Join(root, directory)
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(path, "hidden.c"), []byte("int hidden;"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	visible := filepath.Join(root, "source.c")
+	if err := os.WriteFile(visible, []byte("int visible;"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files, err := discoverSourceFiles(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || files[0].path != visible {
+		t.Fatalf("discovered files = %+v", files)
+	}
+}
+
 func BenchmarkDiscoverSourceFilesLinux(b *testing.B) {
 	root := b.TempDir()
 	for directory := 0; directory < 8; directory++ {
