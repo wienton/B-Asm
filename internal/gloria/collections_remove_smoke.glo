@@ -1,0 +1,10 @@
+module "collections.glo"
+
+fn main() {
+    let map: ptr<HashMap> = hashmap_new()
+    let key: ptr<u8> = "remove-me"
+    map.insert(key, 77)
+    map.remove(key)
+    let found: u64 = map.get(key)
+    return found
+}
