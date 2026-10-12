@@ -108,8 +108,4 @@ func writeByteGrow(e *Encoder, b byte) {
 	e.buf = append(e.buf, b)
 }
 
-func writeByteAsm(e *Encoder, b byte) {
-	writeByteGrow(e, b)
-}
-
 func (e *Encoder) Bytes() []byte { return e.buf }
