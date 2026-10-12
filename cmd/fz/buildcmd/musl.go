@@ -19,11 +19,12 @@ package buildcmd
 
 import (
 	"bytes"
-	"github.com/forgezero-cli/ForgeZero/cmd/fz/stdio"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/forgezero-cli/ForgeZero/cmd/fz/stdio"
 
 	"github.com/forgezero-cli/ForgeZero/internal/assembler"
 	"github.com/forgezero-cli/ForgeZero/internal/musl"
