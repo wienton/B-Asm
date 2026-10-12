@@ -1,0 +1,32 @@
+/*
+ * Copyright (c) 2026 forgezero-cli
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import "test_qualified_types_lib.glo" as model
+
+fn main() -> u64 {
+    let mut header: model::Header = 0
+    let expected_tag: u8 = model::DEFAULT_TAG
+    header.tag = expected_tag
+    header.count = 3
+    let actual_tag: u8 = header.tag
+    let size: u64 = sizeof(model::Header)
+    let count_offset: u64 = offsetof(model::Header, count)
+    if actual_tag != expected_tag {
+        return 1
+    }
+    return size + count_offset + 3
+}
