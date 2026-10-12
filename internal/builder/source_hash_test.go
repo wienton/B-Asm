@@ -87,3 +87,29 @@ func TestRefreshSourceHashesUsesMetadataCache(t *testing.T) {
 		t.Fatalf("cached hash = %x, want %x", got, sentinel)
 	}
 }
+
+func TestSameSourceContentIgnoresModificationTime(t *testing.T) {
+	var digest [32]byte
+	digest[0] = 1
+	previous := hashCacheEntry{hash: digest, size: 12, modTime: 10}
+	current := hashCacheEntry{hash: digest, size: 12, modTime: 20}
+	if !sameSourceContent(previous, current) {
+		t.Fatal("unchanged content should remain a cache hit after a timestamp change")
+	}
+	current.hash[0]++
+	if sameSourceContent(previous, current) {
+		t.Fatal("changed content should invalidate the cache")
+	}
+}
+
+func TestDependencyHashesChangedDetectsHeaderChanges(t *testing.T) {
+	header := filepath.Join(t.TempDir(), "shared.h")
+	previous := map[string]hashCacheEntry{header: {hash: [32]byte{1}, size: 4}}
+	current := map[string]hashCacheEntry{header: {hash: [32]byte{2}, size: 4}}
+	if !dependencyHashesChanged(previous, current, []string{"src/main.c"}) {
+		t.Fatal("changed header was not detected")
+	}
+	if dependencyHashesChanged(previous, previous, []string{"src/main.c"}) {
+		t.Fatal("unchanged header was reported as changed")
+	}
+}
