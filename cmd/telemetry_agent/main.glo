@@ -1,0 +1,144 @@
+/*
+* Copyright (c) 2026 forgezero-cli
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see <https://www.gnu.org/licenses/>.
+*/
+
+module "../../internal/gloria/std/protocol.glo"
+module "../../internal/gloria/std/time.glo"
+
+const PORT_NETWORK_ORDER: u16 = 37151
+
+fn receive_get_status(client: u64, packet: ptr<u8>) -> u64 {
+    let command_size: u64 = protocol_read_exact(client, packet, 10)
+    let zero: u64 = 0
+    if command_size == zero {
+        return zero
+    }
+    let command_header: PacketHeader = protocol_read_header(packet)
+    let packet_type: PacketType = command_header.packet_type
+    let command_packet_type: PacketType = PacketType.Command
+    let command_value: u64 = protocol_read_payload_byte(packet)
+    let get_status: u64 = 2
+    let mut result: u64 = 0
+    if packet_type == command_packet_type {
+        result += 1
+    }
+    if command_value == get_status {
+        result += 1
+    }
+    let valid_command: u64 = 2
+    if result == valid_command {
+        return 1
+    }
+    return 0
+}
+
+fn send_ping(client: u64, packet: ptr<u8>, sequence: u32) -> u64 {
+    let ack_type: u8 = 3
+    let ping_length: u64 = protocol_write_ping(packet, sequence)
+    let ping_written: u64 = protocol_write_all(client, packet, ping_length)
+    let zero: u64 = 0
+    if ping_written == zero {
+        return zero
+    }
+    let ping_ack_size: u64 = protocol_read_exact(client, packet, 9)
+    if ping_ack_size == zero {
+        return zero
+    }
+    let ping_ack_type: u8 = protocol_read_type(packet)
+    let mut result: u64 = 0
+    let one: u64 = 1
+    if ping_ack_type == ack_type {
+        result = 1
+    }
+    let command_result: u64 = receive_get_status(client, packet)
+    if command_result == one {
+        result += 1
+    }
+    let valid_exchange: u64 = 2
+    if result == valid_exchange {
+        return 1
+    }
+    return 0
+}
+
+fn send_status(client: u64, packet: ptr<u8>, sequence: u32, status: AgentStatus) -> u64 {
+    let ack_type: u8 = 3
+    let telemetry_length: u64 = protocol_write_telemetry(packet, sequence, status)
+    let telemetry_written: u64 = protocol_write_all(client, packet, telemetry_length)
+    let zero: u64 = 0
+    if telemetry_written == zero {
+        return zero
+    }
+    let telemetry_ack_size: u64 = protocol_read_exact(client, packet, 9)
+    if telemetry_ack_size == zero {
+        return zero
+    }
+    let telemetry_ack_type: u8 = protocol_read_type(packet)
+    if telemetry_ack_type == ack_type {
+        return 42
+    }
+    return 0
+}
+
+fn run_telemetry(client: u64, packet: ptr<u8>, sequence: u32, status: AgentStatus) -> u64 {
+    let ping_result: u64 = send_ping(client, packet, sequence)
+    let zero: u64 = 0
+    if ping_result == zero {
+        return zero
+    }
+    let mut reports: u64 = 1
+    let mut status_result: u64 = send_status(client, packet, sequence, status)
+    let interval: u64 = 5
+    let mut sleep_result: u64 = 0
+    while reports {
+        sleep_result = sleep_sec(interval)
+        status_result = send_status(client, packet, sequence, status)
+        reports -= 1
+    }
+    let ping_success: u64 = 1
+    if ping_result == ping_success {
+        return status_result
+    }
+    return 0
+}
+
+fn main() {
+    let mut address: ptr<u16> = 1
+    let mut client: u64 = 0
+    let mut packet: ptr<u8> = 1
+    let sequence: u32 = 1
+    let mut status: AgentStatus = 0
+    let hostname: str = "agent-01"
+    defer { unsafe { syscall(3, client) } }
+    unsafe {
+        address = syscall(9, 0, 4096, 3, 34, 0, 0) |? halt(1)
+        client = syscall(41, 2, 1, 0) |? halt(1)
+        let address_port: ptr<u16> = address + 1
+        poke(address, 2)
+        poke(address_port, PORT_NETWORK_ORDER)
+        syscall(42, client, address, 16) |? halt(1)
+        packet = syscall(9, 0, 4096, 3, 34, 0, 0) |? halt(1)
+    }
+    status.hostname = hostname
+    status.cpu_load = 0x3f800000
+    status.mem_free = 8388608
+    status.uptime_sec = 3600
+    fiber {
+        let report_result: u64 = run_telemetry(client, packet, sequence, status)
+    }
+    yield
+    return 42
+}
