@@ -112,12 +112,3 @@ func (q *ringQueue) tryDequeue() (Task, bool) {
 		runtime.Gosched()
 	}
 }
-
-func (q *ringQueue) len() uint64 {
-	tail := q.tail.Load()
-	head := q.head.Load()
-	if tail >= head {
-		return tail - head
-	}
-	return 0
-}
