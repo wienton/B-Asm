@@ -86,3 +86,10 @@ assets/
 
 .qh_cache/
 .qh_objs/
+
+FFI_STATIC.md
+internal/gloria/FIBER_STORAGE.md
+internal/gloria/MAPS.md
+internal/gloria/NATIVE_ABI.md
+internal/gloria/REPORT.txt
+internal/gloria/STREAMING.md
