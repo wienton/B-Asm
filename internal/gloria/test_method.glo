@@ -1,0 +1,10 @@
+struct Cell { value: u64 }
+
+fn main() {
+    let cell: ptr<Cell> = 1
+    return cell.increment(6)
+}
+
+fn (Cell) increment(amount: u64) {
+    return amount + 1
+}
