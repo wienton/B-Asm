@@ -1,0 +1,17 @@
+public {
+    struct Cell { value: u64 }
+    fn (Cell) increment(amount: u64) {
+        return amount + 1
+    }
+}
+
+private {
+    fn local_value() {
+        return 99
+    }
+}
+
+fn main() {
+    let cell: ptr<Cell> = 1
+    return cell.increment(6)
+}
