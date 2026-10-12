@@ -253,20 +253,6 @@ func triggerDecoy() {
 	stateMu.Unlock()
 }
 
-func resetSealState() {
-	atomic.StoreUint32(&journalPos, 0)
-	if len(journalBuf) > 0 {
-		zeroizeRegion(journalBuf)
-	}
-	stateMu.Lock()
-	sealed = false
-	zeroizeRegion(globalState[:])
-	zeroizeRegion(combinedSeal[:])
-	stateMu.Unlock()
-	allowed = sync.Map{}
-	decoy.Store(false)
-}
-
 func UpdateGlobalState(data []byte) {
 	stateMu.Lock()
 	hasher := hashpool.GetHasher()
@@ -493,13 +479,6 @@ func Verify() (bool, error) {
 func GetCombined() [32]byte {
 	stateMu.RLock()
 	out := combinedSeal
-	stateMu.RUnlock()
-	return out
-}
-
-func getGlobalState() [32]byte {
-	stateMu.RLock()
-	out := globalState
 	stateMu.RUnlock()
 	return out
 }
