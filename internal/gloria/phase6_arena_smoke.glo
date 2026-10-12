@@ -1,0 +1,17 @@
+use std.arena as arena
+
+fn main() {
+    let arena: ptr<Arena> = arena_new(64)
+    let first: ptr<u8> = arena.alloc(8)
+    unsafe {
+        poke(first, 65)
+    }
+    arena.reset()
+    let second: ptr<u8> = arena.alloc(8)
+    unsafe {
+        poke(second, 66)
+        let value: u8 = peek(second)
+        arena.free()
+        return value
+    }
+}
