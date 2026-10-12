@@ -1,0 +1,5 @@
+fn main() {
+    let descriptor: u64 = 1
+    file.fd(descriptor) >> .write("fd-ok")
+    return 0
+}
