@@ -20,11 +20,92 @@ package gloria
 import (
 	"bytes"
 	"encoding/hex"
+	"strings"
 	"testing"
+
+	"github.com/forgezero-cli/ForgeZero/internal/utils"
 )
 
 func toHex(b []byte) string {
 	return hex.EncodeToString(b)
+}
+
+func TestPeepholeOptimizerShrinksFixture(t *testing.T) {
+	optimized, err := EmitFile("test_opt.glo")
+	if err != nil {
+		t.Fatal("compile optimized fixture: " + err.Error())
+	}
+	unoptimized, err := EmitFileWithOptions("test_opt.glo", CompilerOptions{DisablePeephole: true})
+	if err != nil {
+		t.Fatal("compile unoptimized fixture: " + err.Error())
+	}
+	if len(optimized) >= len(unoptimized) {
+		t.Fatalf("optimized code size = %d, unoptimized code size = %d", len(optimized), len(unoptimized))
+	}
+	if result := utils.ExecRawRet(optimized); result != 42 {
+		t.Fatalf("optimized fixture result = %d, want 42", result)
+	}
+}
+
+func TestConstantFoldingEmitsSingleConstant(t *testing.T) {
+	code, err := EmitFile("test_const_fold.glo")
+	if err != nil {
+		t.Fatal("compile constant-fold fixture: " + err.Error())
+	}
+	want := []byte{0x48, 0xB8, 22, 0, 0, 0, 0, 0, 0, 0}
+	if !bytes.Contains(code, want) {
+		t.Fatalf("bytecode does not contain a direct load of 22: %x", code)
+	}
+	if bytes.Contains(code, []byte{0x48, 0x0F, 0xAF, 0xC1}) || bytes.Contains(code, []byte{0x48, 0x01, 0xC8}) {
+		t.Fatalf("bytecode still contains arithmetic for folded expression: %x", code)
+	}
+	if result := utils.ExecRawRet(code); result != 22 {
+		t.Fatalf("constant-fold result = %d, want 22", result)
+	}
+}
+
+func TestDynamicArithmeticRejectsNamedZeroDivisor(t *testing.T) {
+	for _, operator := range []string{"/", "%"} {
+		t.Run(operator, func(t *testing.T) {
+			source := `const ZERO: u64 = 0
+fn main(value: u64) -> u64 {
+    return value ` + operator + ` ZERO
+}`
+			if _, err := Emit(source); err == nil || !strings.Contains(err.Error(), "division by zero in arithmetic expression") {
+				t.Fatalf("zero-divisor compile result = %v, want compile-time division-by-zero error", err)
+			}
+		})
+	}
+}
+
+func TestBitwiseConstantsFoldToDirectLoads(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		expression string
+		value      uint64
+		operation  []byte
+	}{
+		{name: "and", expression: "12 & 10", value: 8, operation: []byte{0x48, 0x21, 0xC8}},
+		{name: "or", expression: "8 | 3", value: 11, operation: []byte{0x48, 0x09, 0xC8}},
+		{name: "xor", expression: "15 ^ 3", value: 12, operation: []byte{0x48, 0x31, 0xC8}},
+		{name: "shift left", expression: "3 << 2", value: 12, operation: []byte{0x48, 0xD3, 0xE0}},
+		{name: "shift right", expression: "16 >> 2", value: 4, operation: []byte{0x48, 0xD3, 0xE8}},
+		{name: "complement", expression: "~0", value: ^uint64(0), operation: []byte{0x48, 0xF7, 0xD0}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			source := "fn main() -> u64 { return " + test.expression + " }"
+			code, err := Emit(source)
+			if err != nil {
+				t.Fatal("compile bitwise constant: " + err.Error())
+			}
+			if bytes.Contains(code, test.operation) {
+				t.Fatalf("folded bitwise expression retains its operation: %x", code)
+			}
+			if got := utils.ExecRawRet(code); got != test.value {
+				t.Fatalf("bitwise constant result = %d, want %d", got, test.value)
+			}
+		})
+	}
 }
 
 func TestEmitMovRegToStack(t *testing.T) {
