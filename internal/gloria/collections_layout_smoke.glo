@@ -1,0 +1,6 @@
+module "collections.glo"
+
+fn main() {
+    let size: u64 = sizeof(Vector)
+    return size
+}
