@@ -975,16 +975,6 @@ func (p *parser) emit(profile targetEmitterProfile) ([]byte, error) {
 	return out, nil
 }
 
-func appendElf64Sym(out []byte, name uint32, info byte, other byte, shndx uint16, value uint64, size uint64) []byte {
-	out = appendUint32(out, name)
-	out = appendByte(out, info)
-	out = appendByte(out, other)
-	out = appendUint16(out, shndx)
-	out = appendUint64(out, value)
-	out = appendUint64(out, size)
-	return out
-}
-
 func symbolLocalCount(p *parser) int {
 	count := 0
 	for i := 0; i < p.symCount; i++ {
