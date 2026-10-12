@@ -26,11 +26,6 @@ import (
 	"github.com/forgezero-cli/ForgeZero/internal/fzp"
 )
 
-func isFZPPath(path string) bool {
-	ext := strings.ToLower(filepath.Ext(path))
-	return ext == ".fz" || ext == ".fzp"
-}
-
 func LoadFZP(path string) (*Config, error) {
 	if path == "" {
 		return &Config{}, nil
