@@ -1,12 +1,13 @@
 
 fn main() {
-    let screen = 753664;
-    
-    let original_char = peek(screen);
-    
-    return print_vga(screen, 2631) 
-}
-
-fn print_vga(screen, number) {
-    return poke(screen, number)
+    let screen: ptr<u16> = 753664;
+    let one: u64 = 1;
+    let next: ptr<u16> = screen + 1;
+    let previous: ptr<u16> = next - one;
+    unsafe {
+        let original_char: u16 = peek(previous);
+        poke(next, 2631)
+        let new_char: u16 = peek(next)
+        return original_char + new_char
+    }
 }
