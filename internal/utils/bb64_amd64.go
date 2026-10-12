@@ -21,3 +21,6 @@ package utils
 
 //go:noescape
 func HashBB64Asm(data []byte, seed uint64) uint64
+
+//go:noescape
+func HashBB64AsmAVX512(data []byte, seed uint64) uint64
