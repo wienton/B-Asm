@@ -21,6 +21,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/forgezero-cli/ForgeZero/cmd/fz/stdio"
@@ -28,6 +29,7 @@ import (
 	"github.com/forgezero-cli/ForgeZero/internal/assembler"
 	"github.com/forgezero-cli/ForgeZero/internal/builder"
 	"github.com/forgezero-cli/ForgeZero/internal/config"
+	"github.com/forgezero-cli/ForgeZero/internal/doctor"
 	"github.com/forgezero-cli/ForgeZero/internal/ignore"
 	"github.com/forgezero-cli/ForgeZero/internal/linker"
 	"github.com/forgezero-cli/ForgeZero/internal/utils"
@@ -36,6 +38,16 @@ import (
 func Build(ctx context.Context, buildCtx BuildContext, cfg *config.Config) BuildResult {
 	startTime := time.Now()
 	result := BuildResult{}
+	if cfg != nil {
+		for _, instructionSet := range cfg.InstructionSets {
+			if strings.Contains(strings.ToLower(instructionSet), "avx512") {
+				if warning := doctor.AVX512AssemblyWarning(ctx, strings.EqualFold(cfg.Toolchain, "nasm")); warning != "" {
+					stdio.WriteFmt(2, "warning: AVX-512 requested but toolchain capability is uncertain: %s\n", warning)
+				}
+				break
+			}
+		}
+	}
 
 	srcPath := buildCtx.SrcPath
 	dirPath := buildCtx.DirPath
