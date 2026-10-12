@@ -47,28 +47,6 @@ const (
 	ErrorInvalidConfig
 )
 
-var kindText = [...]string{
-	ErrorFileStat:                 "cannot stat config file",
-	ErrorFileRead:                 "cannot read config file",
-	ErrorParseTOML:                "cannot parse TOML",
-	ErrorParseYAML:                "cannot parse YAML",
-	ErrorCyclicInclude:            "cyclic config include",
-	ErrorIncludeRead:              "cannot read included config file",
-	ErrorInvalidSourceConfig:      "conflicting source configuration",
-	ErrorInvalidMode:              "invalid mode",
-	ErrorInvalidProfile:           "invalid profile",
-	ErrorInvalidToolchain:         "invalid toolchain",
-	ErrorInvalidIsolation:         "invalid isolation",
-	ErrorInvalidCacheMode:         "invalid cache_mode",
-	ErrorMissingSource:            "missing source",
-	ErrorBuildRuleActionRequired:  "build rule action is required",
-	ErrorBuildRuleOutputsRequired: "build rule outputs are required",
-	ErrorDuplicateBuildRuleOutput: "duplicate build rule output",
-	ErrorInvalidOverride:          "invalid override",
-	ErrorUnsupportedOverride:      "unsupported config override",
-	ErrorInvalidConfig:            "invalid config",
-}
-
 type Error struct {
 	Kind       ErrorKind
 	Detail     string
