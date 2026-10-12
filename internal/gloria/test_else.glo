@@ -1,0 +1,16 @@
+fn main() {
+    let low = 1
+    let high = 2
+    let mut result = 0
+    if low < high {
+        result = 11
+    } else {
+        result = 22
+    }
+    if low > high {
+        result = 33
+    } else {
+        result = 44
+    }
+    return result
+}
