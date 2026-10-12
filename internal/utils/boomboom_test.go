@@ -142,6 +142,14 @@ func TestBoomBoomHasher_ParallelLeaves(t *testing.T) {
 	if got != want {
 		t.Fatal("parallel digest differs from full digest")
 	}
+	for warmup := 0; warmup < 20; warmup++ {
+		for _, position := range positions {
+			data[position] ^= 1
+		}
+		if _, err := hasher.Update(data); err != nil {
+			t.Fatal(err)
+		}
+	}
 	allocs := testing.AllocsPerRun(10, func() {
 		for _, position := range positions {
 			data[position] ^= 1
