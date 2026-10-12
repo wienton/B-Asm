@@ -69,26 +69,6 @@ func munmap([]byte) error { return nil }
 
 func setImmutable(string) error { return nil }
 
-func resetSealState() {
-	atomic.StoreUint32(&journalPos, 0)
-	if len(journalBuf) > 0 {
-		for i := range journalBuf {
-			journalBuf[i] = 0
-		}
-	}
-	stateMu.Lock()
-	sealed = false
-	for i := range globalState {
-		globalState[i] = 0
-	}
-	for i := range combinedSeal {
-		combinedSeal[i] = 0
-	}
-	stateMu.Unlock()
-	allowed = sync.Map{}
-	decoy.Store(false)
-}
-
 func JournalEvent(data []byte) {
 	if len(journalBuf) == 0 {
 		return
