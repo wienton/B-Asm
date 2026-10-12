@@ -62,7 +62,7 @@ func TestDepBuilderRunCustomStepsWithNilContext(t *testing.T) {
 		},
 	}
 
-	db := NewDepBuilder(nil, dir, "mylib", cfg, nil, false)
+	db := NewDepBuilder(context.TODO(), dir, "mylib", cfg, nil, false)
 	if err := db.runCustomSteps(); err != nil {
 		t.Fatal(err)
 	}
