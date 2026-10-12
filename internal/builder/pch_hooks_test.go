@@ -28,7 +28,7 @@ import (
 
 func TestPCHSetPCHIncludeArgsZeroAlloc(t *testing.T) {
 	assembler.ResetPCH()
-	before := make([]string, 0, 0)
+	before := make([]string, 0)
 	assembler.SetPCHIncludeArgs(before)
 	include := []string{"-include", "hdr"}
 	assembler.SetPCHIncludeArgs(include)
