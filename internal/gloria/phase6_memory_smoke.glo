@@ -1,0 +1,14 @@
+use std.mem
+
+fn main() {
+    let memory: ptr<u8> = syscall(9, 0, 4096, 3, 34, 0, 0)
+    let source: ptr<u8> = memory
+    let destination: ptr<u8> = memory + 16
+    unsafe {
+        let set: u64 = mem_set(source, 65, 1)
+        let copied: u64 = mem_copy(destination, source, 1)
+        let value: u8 = peek(destination)
+        let equal: u64 = mem_cmp(source, destination, 1)
+        return equal
+    }
+}
