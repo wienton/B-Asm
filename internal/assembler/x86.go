@@ -23,24 +23,9 @@ import (
 	"errors"
 )
 
-type registerInfo struct {
-	code     byte
-	rexIndex byte
-	width    int
-}
-
-type modRMRegRM struct {
-	modRM byte
-	reg   byte
-	rm    byte
-	rex   byte
-}
-
 func parseRegister(tok []byte) (byte, int, bool) {
 	if len(tok) == 0 {
 		return 0, 0, false
-	}
-	if tok[0] == 'R' || tok[0] == 'r' {
 	}
 	var s [16]byte
 	copy(s[:], tok)
