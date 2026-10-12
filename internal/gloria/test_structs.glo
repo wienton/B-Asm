@@ -1,0 +1,42 @@
+/*
+ * Copyright (c) 2026 forgezero-cli
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+struct Header {
+    tag: u8,
+    count: u32,
+    next: ptr<u8>
+}
+
+fn main() -> u64 {
+    let mut header: Header = 0
+    header.tag = 7
+    header.count = 42
+    let count_pointer: ptr<u32> = addr_of(header, count)
+    unsafe {
+        let loaded: u32 = peek(count_pointer)
+        let expected: u32 = 42
+        if loaded != expected {
+            return 1
+        }
+        poke(count_pointer, 43)
+        let updated: u32 = peek(count_pointer)
+        let updated_wide: u64 = updated as u64
+        let size: u64 = sizeof(Header)
+        let offset: u64 = offsetof(Header, count)
+        return size + offset + updated_wide
+    }
+}
