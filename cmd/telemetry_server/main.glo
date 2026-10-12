@@ -1,0 +1,147 @@
+/*
+* Copyright (c) 2026 forgezero-cli
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see <https://www.gnu.org/licenses/>.
+*/
+
+/*
+ * Copyright (c) 2026 forgezero-cli
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+module "../../internal/gloria/std/protocol.glo"
+module "../../internal/gloria/collections.glo"
+
+const PORT_NETWORK_ORDER: u16 = 37151
+
+fn log_status(status: AgentStatus) -> u64 {
+    let mem_free: u64 = status.mem_free
+    let hostname: str = status.hostname
+    let hostname_length: u64 = hostname.len
+    print("Telemetry received: ", mem_free, " host ", hostname_length, "\n")
+    return hostname_length
+}
+
+fn log_header(payload_length: u16, sequence: u32, raw_length: u16) -> u64 {
+    print("Header: ", payload_length, " raw ", raw_length, " sequence ", sequence, "\n")
+    return 0
+}
+
+fn log_header_values(payload_length: u16, sequence: u32, raw_length: u16, raw_sequence: u32) -> u64 {
+    print("Header: ", payload_length, " raw ", raw_length, " sequence ", sequence, " direct ", raw_sequence, "\n")
+    return 0
+}
+
+fn log_packet_header(buffer: ptr<u8>) -> u64 {
+    let header: PacketHeader = protocol_read_header(buffer)
+    let payload_length: u16 = header.payload_len
+    let sequence: u32 = header.sequence_id
+    let length_source: ptr<u8> = buffer + 1
+    let raw_length: u16 = protocol_read_u16_be(length_source)
+    let sequence_source: ptr<u8> = buffer + 3
+    let raw_sequence: u32 = protocol_read_u32_be(sequence_source)
+    let logged: u64 = log_header_values(payload_length, sequence, raw_length, raw_sequence)
+    return logged
+}
+
+fn handle_telemetry(connection: u64, packet: ptr<u8>) -> u64 {
+    let telemetry_bytes: u64 = protocol_read_exact(connection, packet, 37)
+    let header_logged: u64 = log_packet_header(packet)
+    let status: AgentStatus = protocol_read_agent_status(packet)
+    let status_logged: u64 = log_status(status)
+    let sequence: u32 = protocol_read_sequence(packet)
+    let ack_length: u64 = protocol_write_ack(packet, sequence)
+    let ack_written: u64 = protocol_write_all(connection, packet, ack_length)
+    return ack_written
+}
+
+fn store_status_payload(store: ptr<Vector<u8>>, packet: ptr<u8>) -> u64 {
+    let payload: ptr<u8> = packet + 9
+    let payload_length: u64 = 28
+    let stored: u64 = store.extend(payload, payload_length)
+    return stored
+}
+
+fn accept_client(listener: u64) -> u64 {
+    unsafe {
+        let connection: u64 = syscall(43, listener, 0, 0) |? eprint("accept failed\n")
+        return connection
+    }
+}
+
+fn handle_client(connection: u64, store: ptr<Vector<u8>>) -> u64 {
+    let mut packet: ptr<u8> = 1
+    defer { unsafe { syscall(3, connection) } }
+    unsafe {
+        packet = syscall(9, 0, 4096, 3, 34, 0, 0) |? eprint("packet allocation failed\n")
+    }
+    let ping_bytes: u64 = protocol_read_exact(connection, packet, 10)
+    let ping_sequence: u32 = protocol_read_sequence(packet)
+    let ping_ack_length: u64 = protocol_write_ack(packet, ping_sequence)
+    let ping_ack_written: u64 = protocol_write_all(connection, packet, ping_ack_length)
+    print("Ping ACK sent: ", ping_ack_written, "\n")
+    let command_length: u64 = protocol_write_command(packet, COMMAND_GET_STATUS, packet, 0)
+    let command_written: u64 = protocol_write_all(connection, packet, command_length)
+    print("GET_STATUS sent: ", command_written, "\n")
+    let telemetry_ack_written: u64 = handle_telemetry(connection, packet)
+    let first_store: u64 = store_status_payload(store, packet)
+    let second_telemetry_ack: u64 = handle_telemetry(connection, packet)
+    let second_store: u64 = store_status_payload(store, packet)
+    return telemetry_ack_written
+}
+
+fn main() {
+    let mut address: ptr<u16> = 1
+    let mut listener: u64 = 0
+    let mut connection: u64 = 0
+    let mut reuse_option: ptr<u32> = 1
+    let alive: u64 = 1
+    defer { unsafe { syscall(3, listener) } }
+    unsafe {
+        address = syscall(9, 0, 4096, 3, 34, 0, 0) |? eprint("mmap failed\n")
+        listener = syscall(41, 2, 1, 0) |? eprint("socket failed\n")
+        reuse_option = syscall(9, 0, 4096, 3, 34, 0, 0) |? eprint("option allocation failed\n")
+        let address_port: ptr<u16> = address + 1
+        poke(address, 2)
+        poke(address_port, PORT_NETWORK_ORDER)
+        poke(reuse_option, 1)
+        syscall(54, listener, 1, 2, reuse_option, 4) |? eprint("setsockopt failed\n")
+        syscall(49, listener, address, 16) |? eprint("bind failed\n")
+        syscall(50, listener, 64) |? eprint("listen failed\n")
+    }
+    let store: ptr<Vector<u8>> = vector_new()
+    print("ForgeZero telemetry server listening\n")
+    while alive {
+        connection = accept_client(listener)
+        fiber {
+            let client: u64 = connection
+            let shared_store: ptr<Vector<u8>> = store
+            let handled: u64 = handle_client(client, shared_store)
+        }
+        yield
+    }
+    return 0
+}
