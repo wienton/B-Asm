@@ -163,12 +163,22 @@ func main() {
 		cli.Exit(2)
 	}
 
+	if len(flags.LinkInputs) != 0 && flags.GloriaPath == "" {
+		stdio.WriteFmt(2, "error: -link requires -gloria\n")
+		cli.Exit(2)
+	}
+
 	if flags.GloriaPath != "" {
-		if err := buildcmd.ProcessGloria(flags.GloriaPath, flags.OutBin); err != nil {
+		exitCode, err := buildcmd.ProcessGloriaWithOptions(flags.GloriaPath, flags.OutBin, buildcmd.GloriaBuildOptions{
+			EnableBoundsChecks: flags.EnableBoundsChecks,
+			Strict:             flags.Strict,
+			LinkInputs:         flags.LinkInputs,
+		})
+		if err != nil {
 			stdio.WriteFmt(2, "%v\n", err)
 			cli.Exit(2)
 		}
-		os.Exit(0)
+		os.Exit(exitCode)
 	}
 
 	cli.ApplyConfigToFlags(cfg, flags)
