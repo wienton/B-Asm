@@ -244,14 +244,14 @@ func ValidateCLIPath(value string) error {
 	if strings.ContainsAny(value, forbiddenPathChars()) {
 		return errors.New("invalid path: " + value)
 	}
-	sep := string(os.PathSeparator)
-	if strings.Contains(value, ".."+sep) || strings.Contains(value, sep+"..") {
-		return errors.New("path traversal not permitted: " + value)
-	}
-	if runtime.GOOS == "windows" {
-		if strings.Contains(value, "..\\") || strings.Contains(value, "\\..") {
+	for _, component := range strings.FieldsFunc(value, func(char rune) bool {
+		return char == '/' || char == '\\'
+	}) {
+		if component == ".." {
 			return errors.New("path traversal not permitted: " + value)
 		}
+	}
+	if runtime.GOOS == "windows" {
 		if isUnsafeUNC(value) {
 			return errors.New("invalid UNC path: " + value)
 		}
