@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/fsnotify/fsnotify"
@@ -32,6 +33,7 @@ type Watcher struct {
 	watcher *fsnotify.Watcher
 	events  chan string
 	done    chan struct{}
+	close   sync.Once
 }
 
 func New() (*Watcher, error) {
@@ -41,7 +43,7 @@ func New() (*Watcher, error) {
 	}
 	return &Watcher{
 		watcher: w,
-		events:  make(chan string),
+		events:  make(chan string, 1024),
 		done:    make(chan struct{}),
 	}, nil
 }
@@ -80,9 +82,13 @@ func (w *Watcher) Watch(debounceDelay time.Duration, handler EventHandler) {
 				if !ok {
 					return
 				}
-				if event.Op&fsnotify.Write == fsnotify.Write || event.Op&fsnotify.Create == fsnotify.Create {
+				if event.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Remove|fsnotify.Rename) != 0 {
 					if !shouldIgnore(event.Name) {
-						w.events <- event.Name
+						select {
+						case w.events <- event.Name:
+						case <-w.done:
+							return
+						}
 					}
 				}
 			case err, ok := <-w.watcher.Errors:
@@ -109,13 +115,18 @@ func (w *Watcher) Watch(debounceDelay time.Duration, handler EventHandler) {
 		timer.Reset(debounceDelay)
 	}
 
+	changed := false
 	for {
 		select {
 		case <-w.events:
+			changed = true
 			resetTimer()
 		case <-timer.C:
-			if err := handler("change"); err != nil {
-				_, _ = os.Stderr.WriteString("rebuild error: " + err.Error() + "\n")
+			if changed {
+				changed = false
+				if err := handler("change"); err != nil {
+					_, _ = os.Stderr.WriteString("rebuild error: " + err.Error() + "\n")
+				}
 			}
 		case <-w.done:
 			if !timer.Stop() {
@@ -144,6 +155,8 @@ func shouldIgnore(name string) bool {
 }
 
 func (w *Watcher) Close() {
-	close(w.done)
-	_ = w.watcher.Close()
+	w.close.Do(func() {
+		close(w.done)
+		_ = w.watcher.Close()
+	})
 }
