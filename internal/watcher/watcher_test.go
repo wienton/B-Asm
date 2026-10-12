@@ -20,6 +20,7 @@ package watcher
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -63,6 +64,42 @@ func TestWatcherWatchEvent(t *testing.T) {
 	case <-eventReceived:
 	case <-time.After(2 * time.Second):
 		t.Error("event not received")
+	}
+}
+
+func TestWatcherDebouncesBurst(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "burst"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	if err := w.AddRecursive(dir); err != nil {
+		t.Fatal(err)
+	}
+	builds := make(chan struct{}, 4)
+	go w.Watch(100*time.Millisecond, func(string) error {
+		builds <- struct{}{}
+		return nil
+	})
+	for i := 0; i < 50; i++ {
+		path := filepath.Join(dir, "burst", "file"+strconv.Itoa(i)+".c")
+		if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	select {
+	case <-builds:
+	case <-time.After(2 * time.Second):
+		t.Fatal("debounced build not triggered")
+	}
+	select {
+	case <-builds:
+		t.Fatal("event burst triggered more than one build")
+	case <-time.After(250 * time.Millisecond):
 	}
 }
 
