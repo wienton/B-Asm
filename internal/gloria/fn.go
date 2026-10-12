@@ -67,7 +67,10 @@ func ParseFunctionHeader(l *Lexer, src string) ([]string, error) {
 	return args, nil
 }
 
-func EmitPrologue(out []byte, state *compilerState, args []string) ([]byte, error) {
+func EmitPrologue(out []byte, state *compilerState, args []string, argumentTypes ...[]typeLayout) ([]byte, error) {
+	for _, reg := range state.pinnedRegisters {
+		out = emitPushReg(out, reg)
+	}
 	// push rbp (0x55)
 	out = append(out, 0x55)
 
@@ -77,20 +80,77 @@ func EmitPrologue(out []byte, state *compilerState, args []string) ([]byte, erro
 	// sub rsp, 128 (allocate 128 bytes for locals: 0x48 0x81 0xEC 0x80 0x00 0x00 0x00)
 	out = append(out, 0x48, 0x81, 0xEC, 0x80, 0x00, 0x00, 0x00)
 
+	registerIndex := 0
+	sseRegisterIndex := 0
+	stackArgumentOffset := 16
+	if state.structReturnOffset != 0 {
+		out = emitMovRegToStack(out, regRDI, state.structReturnOffset)
+		registerIndex = 1
+	}
 	for i, argName := range args {
-		offset, err := state.declareAndAlloc(argName)
+		argumentType := typeLayout{name: "u64", size: 8}
+		if len(argumentTypes) != 0 && i < len(argumentTypes[0]) {
+			argumentType = argumentTypes[0][i]
+		}
+		offset, err := state.declareTypedAndAlloc(argName, argumentType)
 		if err != nil {
 			return nil, err
 		}
-		out = emitMovRegToStack(out, abiArgRegs[i], offset)
+		if argumentType.fields != nil {
+			classes, memory := classifyABIValue(argumentType, state.structs)
+			if memory {
+				out = emitCopyStackRange(out, offset, stackArgumentOffset, argumentType.size)
+				stackArgumentOffset += (argumentType.size + 7) / 8 * 8
+				continue
+			}
+			for index, class := range classes {
+				switch class {
+				case abiIntegerClass:
+					if registerIndex >= len(abiArgRegs) {
+						return nil, errors.New("struct parameter exceeds System V integer registers")
+					}
+					out = emitMovRegToStack(out, abiArgRegs[registerIndex], offset+index*8)
+					registerIndex++
+				case abiSSEClass:
+					if sseRegisterIndex >= 8 {
+						return nil, errors.New("struct parameter exceeds System V SSE registers")
+					}
+					out = emitMovXmmToStack(out, sseRegisterIndex, offset+index*8)
+					sseRegisterIndex++
+				default:
+					return nil, errors.New("struct parameter has unsupported System V register class")
+				}
+			}
+			continue
+		}
+		if argumentType.name == "f32" {
+			if sseRegisterIndex >= 8 {
+				return nil, errors.New("Gloria function arguments exceed the System V SSE register limit")
+			}
+			out = emitMovXmmToStack(out, sseRegisterIndex, offset)
+			sseRegisterIndex++
+			continue
+		}
+		if registerIndex >= len(abiArgRegs) || (argumentType.isString && registerIndex+1 >= len(abiArgRegs)) {
+			return nil, errors.New("Gloria function arguments exceed the System V register limit")
+		}
+		out = emitMovRegToStack(out, abiArgRegs[registerIndex], offset)
+		registerIndex++
+		if argumentType.isString {
+			out = emitMovRegToStack(out, abiArgRegs[registerIndex], offset+8)
+			registerIndex++
+		}
 	}
 
 	return out, nil
 }
 
-func EmitEpilogue(out []byte) []byte {
+func EmitEpilogue(out []byte, pinnedRegisters ...int) []byte {
 	// leave (0xC9): equivalent to mov rsp, rbp; pop rbp
 	out = append(out, 0xC9)
+	for index := len(pinnedRegisters) - 1; index >= 0; index-- {
+		out = emitPopReg(out, pinnedRegisters[index])
+	}
 
 	// ret (0xC3)
 	out = append(out, 0xC3)
