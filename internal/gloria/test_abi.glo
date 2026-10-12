@@ -1,0 +1,7 @@
+fn main() {
+    return sixth(1, 2, 3, 4, 5, 6)
+}
+
+fn sixth(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) {
+    return f
+}
