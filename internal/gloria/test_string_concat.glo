@@ -1,0 +1,58 @@
+/*
+ * Copyright (c) 2026 forgezero-cli
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+module "std/arena.glo"
+
+fn arena_concatenation() -> u64 {
+	let arena: ptr<Arena> = arena_new(4096)
+	let left: str = "Arena "
+	let right: str = "string"
+	let mut length: u64 = 0
+	region arena {
+		let message: str = left + right
+		let message_length: u64 = message.len
+		length = message_length
+	}
+	let used: u64 = arena.used()
+	arena.free()
+	return length + used
+}
+
+fn concatenate(left: str, right: str) -> str {
+	let message: str = left + right
+	return message
+}
+
+fn end_bytes(message: str) -> u64 {
+	let data: ptr<u8> = message.data
+	let last: ptr<u8> = data + 10
+	unsafe {
+		let first_byte: u8 = peek(data)
+		let last_byte: u8 = peek(last)
+		return first_byte as u64 + last_byte as u64
+	}
+}
+
+fn main() -> u64 {
+    let folded: str = "Compile " + "time"
+    let message: str = concatenate("Hello ", "World")
+    let folded_length: u64 = folded.len
+    let message_length: u64 = message.len
+    let end_bytes: u64 = end_bytes(message)
+	let arena_result: u64 = arena_concatenation()
+	return folded_length + message_length + end_bytes + arena_result
+}
