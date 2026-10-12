@@ -22,8 +22,10 @@ package sbom
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -103,6 +105,11 @@ func Generate(root, vendorDir, buildVersion string, cfg *config.Config, target s
 	if err != nil {
 		return nil, err
 	}
+	sourceComponents, err := scanSourceComponents(rootAbs)
+	if err != nil {
+		return nil, err
+	}
+	components = append(components, sourceComponents...)
 	metadata := Metadata{
 		Timestamp: time.Now().UTC().Format(time.RFC3339),
 		Tools:     tools,
@@ -134,6 +141,76 @@ func Generate(root, vendorDir, buildVersion string, cfg *config.Config, target s
 		Metadata:    metadata,
 		Components:  components,
 	}, nil
+}
+
+func scanSourceComponents(root string) ([]Component, error) {
+	components := make([]Component, 0)
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() {
+			if path != root && (entry.Name() == ".git" || entry.Name() == ".fz_objs" || entry.Name() == ".fz_cache") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if entry.Type()&os.ModeSymlink != 0 || !isSourceFile(path) {
+			return nil
+		}
+		if err := utils.EnsureInsideRoot(root, path); err != nil {
+			return err
+		}
+		file, err := utils.OpenVerifiedRead(path)
+		if err != nil {
+			return err
+		}
+		data, readErr := io.ReadAll(file)
+		closeErr := file.Close()
+		if readErr != nil {
+			return readErr
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+		digest := utils.HashBB64(data, 0)
+		var encoded [8]byte
+		for index := range encoded {
+			encoded[index] = byte(digest >> (index * 8))
+		}
+		strongDigest, err := utils.HashDataDigest(data)
+		if err != nil {
+			return err
+		}
+		relative, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		components = append(components, Component{
+			Type: "file",
+			Name: filepath.ToSlash(relative),
+			Hashes: []Hash{
+				{Algorithm: "BB64", Content: hex.EncodeToString(encoded[:])},
+				{Algorithm: "BLAKE3", Content: hex.EncodeToString(strongDigest[:])},
+			},
+			Properties: []Property{{Name: "path", Value: filepath.ToSlash(relative)}},
+		})
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(components, func(i, j int) bool { return components[i].Name < components[j].Name })
+	return components, nil
+}
+
+func isSourceFile(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".m", ".mm", ".s", ".asm", ".fasm", ".inc", ".go", ".rs", ".zig", ".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".kt", ".swift", ".cs", ".php", ".rb", ".sh", ".proto", ".y", ".l":
+		return true
+	default:
+		return false
+	}
 }
 
 func Marshal(sbom *SBOM) ([]byte, error) {
@@ -214,8 +291,15 @@ func hashVendorEntry(rootAbs, path string, entry os.DirEntry) (string, error) {
 			return "", errors.New("eval symlink error")
 		}
 		if err := utils.EnsureInsideRoot(rootAbs, resolved); err != nil {
-			_, _ = os.Stderr.WriteString("SECURITY WARNING: vendor symlink " + path + " outside project root " + rootAbs + "\n")
-			return utils.HashDirWithRoot(rootAbs, path)
+			target, readErr := os.Readlink(path)
+			if readErr != nil {
+				return "", readErr
+			}
+			linkDigest, hashErr := utils.HashDataDigest(append([]byte("external-symlink\x00"), target...))
+			if hashErr != nil {
+				return "", hashErr
+			}
+			return hex.EncodeToString(linkDigest[:]), nil
 		}
 		st, serr := utils.StatResolved(resolved)
 		if serr != nil {
