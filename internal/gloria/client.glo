@@ -1,0 +1,27 @@
+const PORT_NETWORK_ORDER: u16 = 36895
+
+fn main() {
+    let address: ptr<u16> = syscall(9, 0, 4096, 3, 34, 0, 0) |? eprint("mmap failed\n")
+    let port_address: ptr<u16> = address + 1
+    let client: u64 = syscall(41, 2, 1, 0) |? eprint("socket failed\n")
+    unsafe {
+        poke(address, 2)
+        poke(port_address, PORT_NETWORK_ORDER)
+    }
+    unsafe {
+        syscall(42, client, address, 16) |? eprint("connect failed\n")
+    }
+    file.fd(client) >> .write("GET /echo HTTP/1.1\nHost: localhost\n\n") |? eprint("request write failed\n")
+    unsafe {
+        syscall(48, client, 1) |? eprint("shutdown failed\n")
+    }
+    let response: ptr<u8> = file.fd(client) >> .read_all() |? eprint("response read failed\n")
+    print(response)
+    let total: u64 = 0
+    for line in response until "\n" {
+        total += line_len
+    }
+    file.fd(client) >> .close() |? eprint("close failed\n")
+
+    return total
+}
