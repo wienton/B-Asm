@@ -1,0 +1,37 @@
+/*
+ * Copyright (c) 2026 forgezero-cli
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+module "collections.glo"
+
+fn main() {
+    let vector: ptr<Vector<u8>> = vector_new()
+    vector.push(1)
+    vector.push(2)
+    vector.push(3)
+    vector.push(4)
+    vector.push(5)
+    vector.push(6)
+    vector.push(7)
+    vector.push(8)
+    vector.push(9)
+    vector.pop()
+    let out_of_bounds: u8 = vector.get(18446744073709551615)
+    if out_of_bounds {
+        return 2
+    }
+    return vector.get(0)
+}
