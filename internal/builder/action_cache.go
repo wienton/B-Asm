@@ -24,14 +24,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"unsafe"
 
-	ch "github.com/forgezero-cli/ForgeZero/internal/drivers/chan"
 	spin "github.com/forgezero-cli/ForgeZero/internal/drivers/sync"
 	"github.com/forgezero-cli/ForgeZero/internal/forge"
 	"github.com/forgezero-cli/ForgeZero/internal/hashpool"
@@ -71,53 +69,14 @@ type l1Entry struct {
 	_      [8]byte
 }
 
-type actionCacheJob struct {
-	cacheDir string
-	inputs   []string
-	action   string
-	outputs  []string
-	env      []string
-}
-
 var (
 	l2Data       []byte
 	l2File       *os.File
 	l2Mutex      spin.SpinLock
-	jobQueue     *ch.MPSC
-	initOnce     sync.Once
 	preloadStart sync.Map
 	preloadWait  sync.WaitGroup
 	l1Mu         spin.SpinLock
 )
-
-func actionCacheInit() {
-	initOnce.Do(func() {
-		jobQueue = ch.NewMPSC(1 << 10)
-		workers := runtime.GOMAXPROCS(0)
-		if workers <= 0 {
-			workers = 1
-		}
-		for i := 0; i < workers; i++ {
-			go actionCacheWorker()
-		}
-	})
-}
-
-func actionCacheWorker() {
-	for {
-		if v, ok := jobQueue.Dequeue(); ok {
-			if job, ok2 := v.(actionCacheJob); ok2 {
-				if err := actionCacheStoreSync(job.inputs, job.action, job.outputs, job.env, job.cacheDir); err != nil {
-					_, _ = os.Stderr.WriteString("actionCacheStoreSync failed: ")
-					_, _ = os.Stderr.WriteString(err.Error())
-					_, _ = os.Stderr.WriteString("\n")
-				}
-			}
-			continue
-		}
-		runtime.Gosched()
-	}
-}
 
 func actionCacheRestore(ctx context.Context, inputs []string, action string, outputs []string, cacheDir string) (bool, error) {
 	if len(outputs) == 0 {
@@ -145,15 +104,6 @@ func actionCacheRestore(ctx context.Context, inputs []string, action string, out
 	}
 	go PreloadCache(context.Background(), cacheDir)
 	return false, nil
-}
-
-func actionCacheStore(ctx context.Context, inputs []string, action string, outputs []string, cacheDir string) error {
-	if len(outputs) == 0 {
-		return nil
-	}
-	actionCacheInit()
-	_ = jobQueue.Enqueue(actionCacheJob{cacheDir: cacheDir, inputs: inputs, action: action, outputs: outputs, env: cacheEnv(ctx)})
-	return nil
 }
 
 func cacheEnv(ctx context.Context) []string {
