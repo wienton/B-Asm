@@ -30,10 +30,13 @@ const bb64Mul32 uint64 = 0x7f4a7c15
 const forgeHashThreshold = 4096
 
 func HashBB64(data []byte, seed uint64) uint64 {
-	if len(data) >= forgeHashThreshold && cpu.X86.HasAVX2 && cpu.X86.HasBMI2 {
-		return forge.HashBytes(data, seed)
+	if cpu.X86.HasAVX512F {
+		return HashBB64AsmAVX512(data, seed)
 	}
 	if cpu.X86.HasAVX2 {
+		if len(data) >= forgeHashThreshold && cpu.X86.HasBMI2 {
+			return forge.HashBytes(data, seed)
+		}
 		return HashBB64Asm(data, seed)
 	}
 	return hashBB64Scalar(data, seed)
@@ -71,10 +74,6 @@ func expandBB64Seed(data []byte, kind uint8, index int, base uint64, output *[32
 		hash *= bb64Mul
 		binary.LittleEndian.PutUint64(output[i*8:], hash)
 	}
-}
-
-func expandBB64(data []byte, kind uint8, index int, output *[32]byte) {
-	expandBB64Seed(data, kind, index, 0, output)
 }
 
 func hashBB64Pair(left, right [32]byte) [32]byte {
