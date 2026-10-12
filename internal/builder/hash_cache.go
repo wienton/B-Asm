@@ -18,10 +18,14 @@
 package builder
 
 import (
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
+	"strconv"
 )
 
 type hashCacheEntry struct {
@@ -32,6 +36,133 @@ type hashCacheEntry struct {
 }
 
 const hashCacheMagic = "FZHC3"
+
+const linkStateSize = 48
+
+func linkStatePath(cacheDir, output string) string {
+	absolute, err := filepath.Abs(output)
+	if err == nil {
+		output = filepath.Clean(absolute)
+	}
+	key := sha256.Sum256([]byte(output))
+	return filepath.Join(cacheDir, ".fz-link-state-"+hex.EncodeToString(key[:8]))
+}
+
+func linkStateFingerprint(entries map[string]hashCacheEntry, objects, archives, libraries []string, output string, debug, sanitize, strict, noSymbolCheck bool, mode, buildType, linkerFlags string) ([32]byte, bool) {
+	hasher := sha256.New()
+	paths := make([]string, 0, len(entries))
+	outputPath, _ := filepath.Abs(output)
+	outputPath = filepath.Clean(outputPath)
+	for path := range entries {
+		absolute, _ := filepath.Abs(path)
+		if filepath.Clean(absolute) != outputPath {
+			paths = append(paths, path)
+		}
+	}
+	sort.Strings(paths)
+	var length [8]byte
+	writeString := func(value string) {
+		binary.LittleEndian.PutUint64(length[:], uint64(len(value)))
+		_, _ = hasher.Write(length[:])
+		_, _ = io.WriteString(hasher, value)
+	}
+	for _, path := range paths {
+		entry := entries[path]
+		writeString(path)
+		_, _ = hasher.Write(entry.hash[:])
+		_, _ = hasher.Write(entry.context[:])
+	}
+	for _, object := range objects {
+		info, err := os.Stat(object)
+		if err != nil || !info.Mode().IsRegular() {
+			return [32]byte{}, false
+		}
+		writeString(object)
+		binary.LittleEndian.PutUint64(length[:], uint64(info.Size()))
+		_, _ = hasher.Write(length[:])
+		binary.LittleEndian.PutUint64(length[:], uint64(info.ModTime().UnixNano()))
+		_, _ = hasher.Write(length[:])
+	}
+	for _, archive := range archives {
+		info, err := os.Stat(archive)
+		if err != nil || !info.Mode().IsRegular() {
+			return [32]byte{}, false
+		}
+		writeString(archive)
+		binary.LittleEndian.PutUint64(length[:], uint64(info.Size()))
+		_, _ = hasher.Write(length[:])
+		binary.LittleEndian.PutUint64(length[:], uint64(info.ModTime().UnixNano()))
+		_, _ = hasher.Write(length[:])
+	}
+	for _, value := range []string{
+		output, mode, buildType, linkerFlags,
+		strconv.FormatBool(debug), strconv.FormatBool(sanitize),
+		strconv.FormatBool(strict), strconv.FormatBool(noSymbolCheck),
+	} {
+		writeString(value)
+	}
+	for _, library := range libraries {
+		writeString(library)
+	}
+	var fingerprint [32]byte
+	copy(fingerprint[:], hasher.Sum(nil))
+	return fingerprint, true
+}
+
+func linkStateMatches(cacheDir, output string, fingerprint [32]byte) bool {
+	if cacheDir == "" {
+		return false
+	}
+	state, err := os.ReadFile(linkStatePath(cacheDir, output))
+	if err != nil || len(state) != linkStateSize || string(state[:32]) != string(fingerprint[:]) {
+		return false
+	}
+	info, err := os.Stat(output)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	return int64(binary.LittleEndian.Uint64(state[32:40])) == info.Size() && int64(binary.LittleEndian.Uint64(state[40:48])) == info.ModTime().UnixNano()
+}
+
+func saveLinkState(cacheDir, output string, fingerprint [32]byte) error {
+	if cacheDir == "" {
+		return nil
+	}
+	info, err := os.Stat(output)
+	if err != nil || !info.Mode().IsRegular() {
+		if err != nil {
+			return err
+		}
+		return os.ErrInvalid
+	}
+	state := make([]byte, linkStateSize)
+	copy(state, fingerprint[:])
+	binary.LittleEndian.PutUint64(state[32:40], uint64(info.Size()))
+	binary.LittleEndian.PutUint64(state[40:48], uint64(info.ModTime().UnixNano()))
+	path := linkStatePath(cacheDir, output)
+	temp := path + ".tmp"
+	file, err := os.OpenFile(temp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err = file.Write(state); err == nil {
+		err = file.Sync()
+	}
+	closeErr := file.Close()
+	if err != nil {
+		_ = os.Remove(temp)
+		return err
+	}
+	if closeErr != nil {
+		_ = os.Remove(temp)
+		return closeErr
+	}
+	if err := os.Rename(temp, path); err != nil {
+		_ = os.Remove(temp)
+		return err
+	}
+	return nil
+}
 
 func loadHashCache(cacheDir string) (map[string]hashCacheEntry, error) {
 	if cacheDir == "" {
