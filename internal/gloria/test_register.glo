@@ -1,0 +1,5 @@
+fn main() {
+    let mut @r12 count: u64 = 40
+    count += 2
+    return count
+}
