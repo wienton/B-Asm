@@ -198,24 +198,6 @@ func topoSort(graph [][]int) ([]int, error) {
 	return order, nil
 }
 
-func remapDependencies(order []int, graph [][]int) [][]int {
-	n := len(order)
-	pos := make([]int, n)
-	for i, src := range order {
-		pos[src] = i
-	}
-	remapped := make([][]int, n)
-	for i, src := range order {
-		for _, dep := range graph[src] {
-			remapped[i] = append(remapped[i], pos[dep])
-		}
-		if len(remapped[i]) > 1 {
-			sort.Ints(remapped[i])
-		}
-	}
-	return remapped
-}
-
 func runDAGBuild(pool *fo.Pool, pairs []pair, graph [][]int, buildOne func(pair) error) error {
 	n := len(pairs)
 	if n == 0 {
@@ -247,6 +229,12 @@ func runDAGBuild(pool *fo.Pool, pairs []pair, graph [][]int, buildOne func(pair)
 
 	var schedule func(int)
 	schedule = func(idx int) {
+		mu.Lock()
+		if buildErr != nil {
+			mu.Unlock()
+			return
+		}
+		mu.Unlock()
 		if scheduled.TestAndSet(idx) {
 			return
 		}
@@ -276,6 +264,10 @@ func runDAGBuild(pool *fo.Pool, pairs []pair, graph [][]int, buildOne func(pair)
 			mu.Unlock()
 			for _, child := range dependents[nodeIdx] {
 				mu.Lock()
+				if buildErr != nil {
+					mu.Unlock()
+					break
+				}
 				ready := pending[child] == -1
 				if ready {
 					pending[child] = -2
