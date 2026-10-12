@@ -33,6 +33,8 @@ Options:
   -cc <file>           C/C++ source (.c, .cpp, .cc, .cxx, .m)
   -dir <dir>           Build all supported files recursively
   -out <name>          Output binary name
+  -gloria <file>       Compile a Gloria source file
+  -link <file>         Statically link a Gloria object or archive (repeatable)
   -out-obj <name>      Object file name
   -mode <auto|c|raw>   Linking mode (default: auto)
   -debug               Emit debug symbols
@@ -42,7 +44,7 @@ Options:
   -no-symbol-check     Skip duplicate symbol pre-check
   -sanitize            Enable sanitizers for C (default)
   -no-sanitize         Disable sanitizers
-  -strict              Enable aggressive sanitizers (prefers clang)
+  -strict              Enable strict diagnostics and aggressive C checks
   -toolchain <auto|zig>  Select toolchain
   -isolation <none|standard|strict>  FS isolation for build inputs
   -clean               Remove build artifacts
