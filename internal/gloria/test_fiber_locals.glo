@@ -1,0 +1,29 @@
+module "concurrency.glo"
+
+fn increment(value: u64) -> u64 {
+    return value + 1
+}
+
+fn main() {
+    let mut total: u64 = 0
+    fiber {
+        let mut first: u64 = increment(9)
+        let mut second: u64 = increment(19)
+        let captured: u64 = first
+        let mut countdown: u64 = 2
+        while countdown {
+            countdown -= 1
+        }
+        first += 2
+        second += 3
+        yield
+        first += 3
+        second += 4
+        total += first
+        total += second
+        total += captured
+    }
+    yield
+    yield
+    return total
+}
