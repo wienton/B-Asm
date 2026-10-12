@@ -1,0 +1,126 @@
+/*
+ * Copyright (c) 2026 forgezero-cli
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+module "std/arena.glo"
+
+public {
+    struct Vector {
+        ptr_to_data: u64,
+        len: u64,
+        capacity: u64,
+        arena_ptr: u64
+    }
+
+    struct HashMap {
+        buckets_ptr: u64,
+        len: u64,
+        capacity: u64,
+        arena_ptr: u64
+    }
+
+    fn vector_new() {
+        return 0
+    }
+
+    fn hashmap_new() {
+        return 0
+    }
+
+    fn map_new() -> Map<ptr<u8>, u64> {
+        return 0
+    }
+
+    fn map_new_in(arena: ptr<Arena>) -> Map<ptr<u8>, u64> {
+        return 0
+    }
+
+    fn map_set(map: Map<ptr<u8>, u64>, key: ptr<u8>, value: u64) -> u64 {
+        let hash: u64 = hashmap_hash(key)
+        return hashmap_key_equal(key, key)
+    }
+
+    fn map_get(map: Map<ptr<u8>, u64>, key: ptr<u8>) -> u64 {
+        let hash: u64 = hashmap_hash(key)
+        return hashmap_key_equal(key, key)
+    }
+
+    fn map_contains(map: Map<ptr<u8>, u64>, key: ptr<u8>) -> u64 {
+        let hash: u64 = hashmap_hash(key)
+        return hashmap_key_equal(key, key)
+    }
+
+    fn map_len(map: Map<ptr<u8>, u64>) -> u64 {
+        return 0
+    }
+
+    fn map_delete(map: Map<ptr<u8>, u64>, key: ptr<u8>) -> u64 {
+        let hash: u64 = hashmap_hash(key)
+        return hashmap_key_equal(key, key)
+    }
+
+    fn hashmap_hash(key_ptr: ptr<u8>) {
+        return 0
+    }
+
+    fn hashmap_key_equal(left: ptr<u8>, right: ptr<u8>) {
+        return 0
+    }
+
+    fn (Vector) push(self: ptr<Vector<u8>>, value: u8) {
+        return 0
+    }
+
+    fn (Vector) pop(self: ptr<Vector<u8>>) {
+        return 0
+    }
+
+    fn (Vector) get(self: ptr<Vector<u8>>, index: u64) {
+        return 0
+    }
+
+    fn (Vector) extend(self: ptr<Vector<u8>>, data: ptr<u8>, length: u64) {
+        return 0
+    }
+
+    fn (Vector) read_from(self: ptr<Vector<u8>>, fd: u64, limit: u64) -> u64 {
+        return 0
+    }
+
+    fn (Vector) on(self: ptr<Vector<u8>>, arena: ptr<Arena>) {
+        return 0
+    }
+
+    fn (HashMap) insert(self: ptr<HashMap>, key_ptr: ptr<u8>, value: u64) {
+        return hashmap_hash(key_ptr)
+    }
+
+    fn (HashMap) get(self: ptr<HashMap>, key_ptr: ptr<u8>) {
+        return hashmap_key_equal(key_ptr, key_ptr)
+    }
+
+    fn (HashMap) remove(self: ptr<HashMap>, key_ptr: ptr<u8>) {
+        return hashmap_key_equal(key_ptr, key_ptr)
+    }
+
+    fn (HashMap) delete(self: Map<str, u64>, key_ptr: ptr<u8>) -> u64 {
+        return 0
+    }
+
+    fn (HashMap) on(self: ptr<HashMap>, arena: ptr<Arena>) {
+        return 0
+    }
+}
