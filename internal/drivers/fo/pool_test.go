@@ -19,6 +19,7 @@ package fo
 
 import (
 	"runtime"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -87,5 +88,46 @@ func TestPoolExecutesAllSubmittedTasksUnderLoad(t *testing.T) {
 
 	if got := atomic.LoadInt32(&count); got != total {
 		t.Fatalf("expected %d task executions, got %d", total, got)
+	}
+}
+
+func TestPoolStopRacesSubmitters(t *testing.T) {
+	pool := NewPool(4)
+	const submitters = 8
+	const tasksPerSubmitter = 512
+	var accepted atomic.Int32
+	var completed atomic.Int32
+	var submitterGroup sync.WaitGroup
+	ready := make(chan struct{}, submitters)
+	start := make(chan struct{})
+	for submitter := 0; submitter < submitters; submitter++ {
+		submitterGroup.Add(1)
+		go func() {
+			defer submitterGroup.Done()
+			ready <- struct{}{}
+			<-start
+			for taskIndex := 0; taskIndex < tasksPerSubmitter; taskIndex++ {
+				if !pool.Submit(Task{Fn: func(unsafe.Pointer) error {
+					completed.Add(1)
+					return nil
+				}}) {
+					return
+				}
+				accepted.Add(1)
+			}
+		}()
+	}
+	for submitter := 0; submitter < submitters; submitter++ {
+		<-ready
+	}
+	close(start)
+	pool.Stop()
+	submitterGroup.Wait()
+	pool.Stop()
+	if got, want := completed.Load(), accepted.Load(); got != want {
+		t.Fatalf("completed %d accepted tasks, want %d", got, want)
+	}
+	if pool.Submit(Task{Fn: func(unsafe.Pointer) error { return nil }}) {
+		t.Fatal("submission was accepted after Stop")
 	}
 }
