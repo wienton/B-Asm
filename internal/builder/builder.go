@@ -18,6 +18,7 @@
 package builder
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -68,7 +69,7 @@ func matchExclude(path string, excludes []string) bool {
 
 func supportedSourceInclude(ext string) bool {
 	switch strings.ToLower(ext) {
-	case ".c", ".cpp", ".cc", ".cxx", ".m", ".mm", ".s", ".S", ".asm", ".fasm":
+	case ".c", ".cpp", ".cc", ".cxx", ".m", ".mm", ".s", ".asm", ".fasm":
 		return true
 	}
 	return false
@@ -199,7 +200,7 @@ func findIncludedSourceFiles(srcFiles []string) map[string]struct{} {
 		currentDir := filepath.Dir(src)
 		pos := 0
 		for {
-			idx := strings.Index(string(data[pos:]), "include")
+			idx := bytes.Index(data[pos:], []byte("include"))
 			if idx == -1 {
 				break
 			}
@@ -362,7 +363,7 @@ func RunHooks(ctx context.Context, hooks []config.Hook) error {
 	return nil
 }
 
-func BuildDir(ctx context.Context, dirs []string, outBin string, debug, verbose bool, mode string, keepObj, noCache, noSymbolCheck, sanitize, strict bool, exclude, sourceFiles []string, ignoreMatcher interface{}, includes, libs []string, jobs int, buildType string) (*BuildResult, error) {
+func BuildDir(ctx context.Context, dirs []string, outBin string, debug, verbose bool, mode string, keepObj, noCache, noSymbolCheck, sanitize, strict bool, exclude, sourceFiles []string, ignoreMatcher *ignore.IgnoreMatcher, includes, libs []string, jobs int, buildType string) (*BuildResult, error) {
 	gcPercent := debugpkg.SetGCPercent(-1)
 	defer debugpkg.SetGCPercent(gcPercent)
 	cfg := utils.ConfigFromContext(ctx)
@@ -409,7 +410,7 @@ func BuildDir(ctx context.Context, dirs []string, outBin string, debug, verbose 
 	return res, err
 }
 
-func buildDirInner(ctx context.Context, cfg *config.Config, dirs []string, outBin string, debug, verbose bool, mode string, keepObj, noCache, noSymbolCheck, sanitize, strict bool, exclude, sourceFiles []string, ignoreMatcher interface{}, includes, libs []string, jobs int, buildType string) (*BuildResult, error) {
+func buildDirInner(ctx context.Context, cfg *config.Config, dirs []string, outBin string, debug, verbose bool, mode string, keepObj, noCache, noSymbolCheck, sanitize, strict bool, exclude, sourceFiles []string, ignoreMatcher *ignore.IgnoreMatcher, includes, libs []string, jobs int, buildType string) (*BuildResult, error) {
 	ApplyHostDetection(cfg)
 	if cfg == nil {
 		SetRAMCacheCapacityMB(0)
@@ -591,9 +592,7 @@ func buildDirInner(ctx context.Context, cfg *config.Config, dirs []string, outBi
 							}
 						}
 						if !shouldSkip && ignoreMatcher != nil {
-							if m, ok := ignoreMatcher.(*ignore.IgnoreMatcher); ok && m != nil {
-								shouldSkip = m.Match(matcherPath(path))
-							}
+							shouldSkip = ignoreMatcher.Match(matcherPath(path))
 						}
 						if shouldSkip {
 							if verbose {
@@ -605,14 +604,12 @@ func buildDirInner(ctx context.Context, cfg *config.Config, dirs []string, outBi
 					}
 					shouldExclude := matchExclude(path, exclude)
 					if !shouldExclude && ignoreMatcher != nil {
-						if m, ok := ignoreMatcher.(*ignore.IgnoreMatcher); ok && m != nil {
-							p := matcherPath(path)
-							shouldExclude = m.Match(p)
-							if verbose && shouldExclude {
-								_, _ = os.Stdout.WriteString("Ignored by matcher: " + path + "\n")
-							} else if verbose && strings.Contains(filepath.Base(path), "cli_commands") {
-								_, _ = os.Stdout.WriteString("NOT matched by ignore: " + path + "\n")
-							}
+						p := matcherPath(path)
+						shouldExclude = ignoreMatcher.Match(p)
+						if verbose && shouldExclude {
+							_, _ = os.Stdout.WriteString("Ignored by matcher: " + path + "\n")
+						} else if verbose && strings.Contains(filepath.Base(path), "cli_commands") {
+							_, _ = os.Stdout.WriteString("NOT matched by ignore: " + path + "\n")
 						}
 					}
 					if shouldExclude {
@@ -682,17 +679,15 @@ func buildDirInner(ctx context.Context, cfg *config.Config, dirs []string, outBi
 			srcFiles = filtered
 		}
 		if ignoreMatcher != nil {
-			if m, ok := ignoreMatcher.(*ignore.IgnoreMatcher); ok && m != nil {
-				filtered := make([]string, 0, len(srcFiles))
-				for _, src := range srcFiles {
-					if !m.Match(matcherPath(src)) {
-						filtered = append(filtered, src)
-					} else if verbose {
-						_, _ = os.Stdout.WriteString("Ignoring file (from .fzignore): " + src + "\n")
-					}
+			filtered := make([]string, 0, len(srcFiles))
+			for _, src := range srcFiles {
+				if !ignoreMatcher.Match(matcherPath(src)) {
+					filtered = append(filtered, src)
+				} else if verbose {
+					_, _ = os.Stdout.WriteString("Ignoring file (from .fzignore): " + src + "\n")
 				}
-				srcFiles = filtered
 			}
+			srcFiles = filtered
 		}
 	}
 
@@ -1019,13 +1014,12 @@ func buildDirInner(ctx context.Context, cfg *config.Config, dirs []string, outBi
 			hashCache = nil
 		}
 	}
-	if effectiveCache == cacheDisk {
-		_ = PreloadCache(ctx, cacheDir)
-	}
-
-	if err := refreshSourceHashesWithConfig(dirs, hashCache, cfg); err != nil {
+	hashRoots := append([]string(nil), dirs...)
+	hashRoots = append(hashRoots, includeDirs...)
+	if err := refreshSourceHashesWithConfig(hashRoots, hashCache, cfg); err != nil {
 		return nil, errors.New("failed to refresh source hashes: " + err.Error())
 	}
+	dependencyInputsChanged := hashCache != nil && dependencyHashesChanged(hashCache, sourceHashes, srcFiles)
 
 	if err := utils.SecureMkdirAll(joinPath(objDir, ".keep")); err != nil {
 		return nil, errors.New("cannot create object temp dir: " + err.Error())
@@ -1091,6 +1085,27 @@ func buildDirInner(ctx context.Context, cfg *config.Config, dirs []string, outBi
 
 	sort.Slice(pairs, func(i, j int) bool { return pairs[i].obj < pairs[j].obj })
 
+	canFastLinkSkip := effectiveCache == cacheDisk && buildType != "obj" && len(collectedDepLdFlags) == 0
+	objectPaths := make([]string, len(pairs))
+	for index, p := range pairs {
+		objectPaths[index] = p.obj
+	}
+	linkFingerprint, objectsValid := linkStateFingerprint(sourceHashes, objectPaths, depsArchives, libs, outBin, debug, sanitize, strict, noSymbolCheck, mode, buildType, linker.LdFlags)
+	if canFastLinkSkip && objectsValid && linkStateMatches(cacheDir, outBin, linkFingerprint) {
+		objFiles := make([]string, len(pairs))
+		for index, p := range pairs {
+			objFiles[index] = p.obj
+		}
+		if verbose {
+			_, _ = os.Stdout.WriteString("Nothing to do\n")
+		}
+		return &BuildResult{ObjectFiles: objFiles, Binary: outBin, ObjDir: objDir, CacheDir: cacheDir}, nil
+	}
+
+	if effectiveCache == cacheDisk {
+		_ = PreloadCache(ctx, cacheDir)
+	}
+
 	graph, graphErr := buildDependencyGraph(pairs, rootDir)
 	if graphErr != nil && verbose {
 		_, _ = os.Stdout.WriteString("Warning: could not build dependency graph: " + graphErr.Error() + "; falling back to flat build\n")
@@ -1102,8 +1117,8 @@ func buildDirInner(ctx context.Context, cfg *config.Config, dirs []string, outBi
 
 	buildOne := func(p pair) error {
 		needAssemble := true
-		if effectiveCache != cacheOff && hashCache != nil {
-			if oldHash, ok := hashCache[p.src]; ok && oldHash.hash == sourceHashes[p.src].hash && oldHash.size == sourceHashes[p.src].size && oldHash.modTime == sourceHashes[p.src].modTime {
+		if effectiveCache != cacheOff && hashCache != nil && !dependencyInputsChanged {
+			if oldHash, ok := hashCache[p.src]; ok && sameSourceContent(oldHash, sourceHashes[p.src]) {
 				if effectiveCache == cacheRAM {
 					restored, err := restoreRAMCache(p.src, p.obj, debug, mode)
 					if err != nil {
@@ -1309,6 +1324,14 @@ func buildDirInner(ctx context.Context, cfg *config.Config, dirs []string, outBi
 			}
 			return nil, errors.New("Archive creation failed: " + err.Error())
 		}
+		if canFastLinkSkip {
+			fingerprint, valid := linkStateFingerprint(sourceHashes, objectPaths, depsArchives, libs, outBin, debug, sanitize, strict, noSymbolCheck, mode, buildType, linker.LdFlags)
+			if valid {
+				if err := saveLinkState(cacheDir, outBin, fingerprint); err != nil && verbose {
+					_, _ = os.Stdout.WriteString("Warning: failed to save link state: " + err.Error() + "\n")
+				}
+			}
+		}
 	} else {
 		if verbose {
 			_, _ = os.Stdout.WriteString("Linking object files -> " + outBin + "\n")
@@ -1318,6 +1341,16 @@ func buildDirInner(ctx context.Context, cfg *config.Config, dirs []string, outBi
 				_ = os.RemoveAll(objDir)
 			}
 			return nil, errors.New("link failed: " + err.Error())
+		}
+		if canFastLinkSkip {
+			fingerprint, valid := linkStateFingerprint(sourceHashes, objectPaths, depsArchives, libs, outBin, debug, sanitize, strict, noSymbolCheck, mode, buildType, linker.LdFlags)
+			if valid {
+				if err := saveLinkState(cacheDir, outBin, fingerprint); err != nil && verbose {
+					_, _ = os.Stdout.WriteString("Warning: failed to save link state: " + err.Error() + "\n")
+				}
+			} else if verbose {
+				_, _ = os.Stdout.WriteString("Warning: link state unavailable because an object file is missing\n")
+			}
 		}
 	}
 
