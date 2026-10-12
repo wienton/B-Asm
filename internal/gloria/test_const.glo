@@ -1,0 +1,5 @@
+fn main() {
+    const ANSWER: u64 = 42
+    let copy: u64 = ANSWER
+    return copy + ANSWER
+}
