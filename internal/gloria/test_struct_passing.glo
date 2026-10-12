@@ -1,0 +1,151 @@
+struct AgentStatus {
+    hostname: str,
+    cpu_load: f32,
+    mem_free: u64,
+    uptime_sec: u64
+}
+
+struct Pair {
+    left: u64,
+    right: u64
+}
+
+struct Mixed {
+    number: u64,
+    ratio: f32
+}
+
+@packed struct PackedHeader {
+    tag: u8,
+    payload_length: u16,
+    sequence_id: u32,
+    checksum: u16
+}
+
+fn update_status(status: AgentStatus) -> AgentStatus {
+    let mut updated: AgentStatus = status
+    updated.uptime_sec += 2
+    updated.mem_free += 2
+    return updated
+}
+
+fn update_pair(pair: Pair) -> Pair {
+    let mut updated: Pair = pair
+    updated.right += 2
+    return updated
+}
+
+fn identity_f32(value: f32) -> f32 {
+    return value
+}
+
+fn update_mixed(value: Mixed) -> Mixed {
+    let updated: Mixed = value
+    return updated
+}
+
+fn read_packed_sequence(header: PackedHeader) -> u64 {
+    let tag: u8 = header.tag
+    return tag
+}
+
+fn packed_local_valid() -> u64 {
+    let mut header: PackedHeader = 0
+    header.tag = 1
+    let sequence: u8 = header.tag
+    let expected: u8 = 1
+    if sequence == expected {
+        return 1
+    }
+    return 0
+}
+
+fn packed_header_result() -> u64 {
+    let mut header: PackedHeader = 0
+    header.tag = 1
+    let passed_sequence: u64 = read_packed_sequence(header)
+    let local_valid: u64 = packed_local_valid()
+    let one: u64 = 1
+    if local_valid == one {
+        return passed_sequence
+    }
+    return 0
+}
+
+fn mixed_valid() -> u64 {
+    let mut value: Mixed = 0
+    value.number = 7
+    value.ratio = 0x3f800001
+    let updated: Mixed = update_mixed(value)
+    let ratio_pointer: ptr<f32> = addr_of(updated, ratio)
+    let bits_pointer: ptr<u32> = ptr_cast(ratio_pointer)
+    unsafe {
+        let bits: u32 = peek(bits_pointer)
+        let expected: u32 = 0x3f800001
+        if bits == expected {
+            return 1
+        }
+    }
+    return 0
+}
+
+fn pair_result() -> u64 {
+    let mut pair: Pair = 0
+    pair.left = 17
+    pair.right = 23
+    let updated_pair: Pair = update_pair(pair)
+    let result: u64 = updated_pair.right
+    return result
+}
+
+fn combine(left: u64, right: u64) -> u64 {
+    return left + right
+}
+
+fn status_result(status: AgentStatus) -> u64 {
+    let updated: AgentStatus = update_status(status)
+    let uptime: u64 = updated.uptime_sec
+    let memory: u64 = updated.mem_free
+    let pair: u64 = pair_result()
+    let combined: u64 = combine(memory, pair)
+    let mut result: u64 = uptime
+    result += combined
+    let packed_header: u64 = packed_header_result()
+    result += packed_header
+    return result
+}
+
+fn cpu_low_byte(status: AgentStatus) -> u64 {
+    let cpu_value: f32 = status.cpu_load
+    let returned_cpu: f32 = identity_f32(cpu_value)
+    let mut copy: AgentStatus = 0
+    copy.cpu_load = returned_cpu
+    let source: ptr<f32> = addr_of(copy, cpu_load)
+    let bytes: ptr<u8> = ptr_cast(source)
+    unsafe {
+        let value: u8 = peek(bytes)
+        return value
+    }
+}
+
+fn main() {
+    let mut status: AgentStatus = 0
+    status.cpu_load = 0x3f800001
+    status.mem_free = 2048
+    status.uptime_sec = 40
+    let mut result: u64 = status_result(status)
+    let cpu_byte: u64 = cpu_low_byte(status)
+    let mixed_result: u64 = mixed_valid()
+    let packed_local: u64 = packed_local_valid()
+    let one: u64 = 1
+    if cpu_byte == one {
+        result += 1
+    }
+    if mixed_result == one {
+        result += 1
+    }
+    if packed_local == one {
+        result += 1
+    }
+    return result
+}
