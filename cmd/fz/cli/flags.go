@@ -29,6 +29,10 @@ func SetupFlags() *Flags {
 	flag.BoolVar(&f.Sanitize, "sanitize", true, "")
 	flag.BoolVar(&f.NoSanitize, "no-sanitize", false, "")
 	flag.BoolVar(&f.Strict, "strict", false, "")
+	flag.Func("link", "static object or archive to link with Gloria (repeatable)", func(value string) error {
+		f.LinkInputs = append(f.LinkInputs, value)
+		return nil
+	})
 	flag.BoolVar(&f.JSONOutput, "json", false, "")
 	flag.BoolVar(&f.ShowVersion, "v", false, "")
 	flag.BoolVar(&f.ShowVersion, "version", false, "")
@@ -56,6 +60,7 @@ func SetupFlags() *Flags {
 	flag.StringVar(&f.LdFlags, "ld-flag", "", "additional linker flags (space-separated)")
 	flag.BoolVar(&f.ForceFASM, "fasm", false, "use FASM instead of NASM for .asm files")
 	flag.BoolVar(&f.UseNasm, "use-nasm", false, "use NASM instead of internal assembler for .asm files")
+	flag.BoolVar(&f.EnableBoundsChecks, "enable-bounds-checks", false, "enable runtime bounds checks for Gloria vector access")
 
 	flag.BoolVar(&f.RawFlag, "raw", false, "force raw linking (alias for -mode raw)")
 	flag.BoolVar(&f.ForceLdFlag, "ld", false, "invoke ld directly, skip gcc/clang probes")
@@ -136,6 +141,7 @@ type Flags struct {
 	LdFlags            string
 	ForceFASM          bool
 	UseNasm            bool
+	EnableBoundsChecks bool
 
 	RawFlag          bool
 	ForceLdFlag      bool
@@ -157,6 +163,7 @@ type Flags struct {
 	PluginPath       string
 	Clean            bool
 	GloriaPath       string
+	LinkInputs       []string
 	AutoBuild        bool
 	MuslOpt          string
 	ProfileFlag      string
