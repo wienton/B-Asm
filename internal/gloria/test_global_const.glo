@@ -1,0 +1,11 @@
+public {
+    const ANSWER: u64 = 41
+}
+
+private {
+    const INTERNAL: u8 = 7
+}
+
+fn main() {
+    return ANSWER + 1
+}
