@@ -56,7 +56,6 @@ type BoomBoomHasher struct {
 	treeFingerprint uint64
 	changed         int
 	changedIndexes  []int
-	chunkHash       [32]byte
 	parallelOnce    sync.Once
 	parallelMu      sync.Mutex
 	parallelCond    *sync.Cond
@@ -81,8 +80,6 @@ var (
 	boomBoomDomain = [16]byte{'B', 'o', 'o', 'm', 'B', 'o', 'o', 'm', 1}
 	boomBoomKey    = [32]byte{0x9d, 0x74, 0x31, 0x6f, 0xd5, 0x23, 0x1b, 0xe4, 0xa1, 0x8f, 0x03, 0x71, 0x42, 0x5d, 0x6b, 0x9a, 0x3c, 0xf4, 0x75, 0x28, 0x0d, 0x62, 0x8a, 0x19, 0xbf, 0x4e, 0x50, 0x33, 0x13, 0x21, 0x97, 0x6c}
 )
-
-const boomBoomMmapThreshold = 16 << 10
 
 func NewBoomBoomHasher(context BoomBoomContext) (*BoomBoomHasher, error) {
 	key, err := BoomBoomContextDigest(context)
@@ -218,7 +215,7 @@ func (h *BoomBoomHasher) hashChangedLeavesParallel(data []byte) error {
 	if len(h.changedIndexes) == 0 {
 		return nil
 	}
-	h.parallelOnce.Do(h.startParallelWorkers)
+	h.parallelOnce.Do(func() { h.startParallelWorkers(len(h.changedIndexes)) })
 	if cap(h.parallelJobs) < len(h.changedIndexes) {
 		h.parallelJobs = make([]boomLeafJob, len(h.changedIndexes))
 	} else {
@@ -248,13 +245,16 @@ func (h *BoomBoomHasher) hashChangedLeavesParallel(data []byte) error {
 	return nil
 }
 
-func (h *BoomBoomHasher) startParallelWorkers() {
+func (h *BoomBoomHasher) startParallelWorkers(jobCount int) {
 	workers := runtime.GOMAXPROCS(0)
 	if workers < 2 {
 		workers = 2
 	}
 	if workers > 16 {
 		workers = 16
+	}
+	if workers > jobCount {
+		workers = jobCount
 	}
 	h.parallelCond = sync.NewCond(&h.parallelMu)
 	h.parallelWorkers = workers
@@ -381,16 +381,7 @@ func (h *BoomBoomHasher) hashPair(left, right [32]byte, position uint64) [32]byt
 }
 
 func HashBoomBoomFile(path string, context BoomBoomContext) ([32]byte, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return [32]byte{}, err
-	}
-	h, err := NewBoomBoomHasher(context)
-	if err != nil {
-		return [32]byte{}, err
-	}
-	defer h.Close()
-	return h.Hash(data)
+	return HashBoomBoomMappedFile(path, context)
 }
 
 func HashBoomBoomMappedFile(path string, context BoomBoomContext) ([32]byte, error) {
@@ -411,18 +402,6 @@ func HashBoomBoomMappedFile(path string, context BoomBoomContext) ([32]byte, err
 		defer h.Close()
 		return h.Hash(nil)
 	}
-	if info.Size() < boomBoomMmapThreshold {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return [32]byte{}, err
-		}
-		h, err := NewBoomBoomHasher(context)
-		if err != nil {
-			return [32]byte{}, err
-		}
-		defer h.Close()
-		return h.Hash(data)
-	}
 	data, err := mmapFile(getFileDescriptor(file), info.Size())
 	if err != nil {
 		if fzio.Enabled() {
@@ -436,7 +415,16 @@ func HashBoomBoomMappedFile(path string, context BoomBoomContext) ([32]byte, err
 				return h.Hash(data)
 			}
 		}
-		return HashBoomBoomFile(path, context)
+		data, readErr := os.ReadFile(path)
+		if readErr != nil {
+			return [32]byte{}, readErr
+		}
+		h, hashErr := NewBoomBoomHasher(context)
+		if hashErr != nil {
+			return [32]byte{}, hashErr
+		}
+		defer h.Close()
+		return h.Hash(data)
 	}
 	defer unmapFile(data)
 	madviseNormal(data)
