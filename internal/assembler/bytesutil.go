@@ -222,16 +222,6 @@ func alignOutOffset(offset int, align uint64) int {
 	return (offset + mask) &^ mask
 }
 
-func appendByte(out []byte, v byte) []byte {
-	n := len(out)
-	if n+1 <= cap(out) {
-		out = out[:n+1]
-		out[n] = v
-		return out
-	}
-	return append(out, v)
-}
-
 func containsFold(s, substr string) bool {
 	slen := len(s)
 	subLen := len(substr)
@@ -259,30 +249,6 @@ func containsFold(s, substr string) bool {
 		}
 	}
 	return false
-}
-
-func appendUint16(out []byte, v uint16) []byte {
-	n := len(out)
-	if n+2 <= cap(out) {
-		out = out[:n+2]
-		out[n] = byte(v)
-		out[n+1] = byte(v >> 8)
-		return out
-	}
-	return append(out, byte(v), byte(v>>8))
-}
-
-func appendUint32(out []byte, v uint32) []byte {
-	n := len(out)
-	if n+4 <= cap(out) {
-		out = out[:n+4]
-		out[n] = byte(v)
-		out[n+1] = byte(v >> 8)
-		out[n+2] = byte(v >> 16)
-		out[n+3] = byte(v >> 24)
-		return out
-	}
-	return append(out, byte(v), byte(v>>8), byte(v>>16), byte(v>>24))
 }
 
 func appendUint64(out []byte, v uint64) []byte {
