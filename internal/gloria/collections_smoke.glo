@@ -1,0 +1,17 @@
+module "collections.glo"
+
+fn main() {
+    let vector: ptr<Vector<u8>> = vector_new()
+    vector.push(1)
+    vector.push(2)
+    vector.push(3)
+    vector.push(4)
+    vector.push(5)
+    vector.push(6)
+    vector.push(7)
+    vector.push(8)
+    vector.push(9)
+    let top: u8 = vector.pop()
+    let first: u8 = vector.get(0)
+    return top
+}
