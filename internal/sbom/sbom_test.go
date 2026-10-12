@@ -73,6 +73,28 @@ func TestMarshalSBOMProducesJSON(t *testing.T) {
 	}
 }
 
+func TestGenerateSBOMIncludesSourceBB64(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root, "main.c")
+	if err := os.WriteFile(source, []byte("int main(void) { return 0; }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := Generate(root, "vendor", "1", nil, "x86_64-linux-gnu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, component := range doc.Components {
+		if component.Name != "main.c" {
+			continue
+		}
+		if len(component.Hashes) != 2 || component.Hashes[0].Algorithm != "BB64" || component.Hashes[0].Content == "" || component.Hashes[1].Algorithm != "BLAKE3" || component.Hashes[1].Content == "" {
+			t.Fatalf("source component hash = %+v", component.Hashes)
+		}
+		return
+	}
+	t.Fatal("source file missing from SBOM")
+}
+
 func TestGenerateSBOMVendorSymlinkInsideRoot(t *testing.T) {
 	tmp := t.TempDir()
 	vendorDir := filepath.Join(tmp, "vendor")
@@ -105,7 +127,7 @@ func TestGenerateSBOMVendorSymlinkInsideRoot(t *testing.T) {
 	}
 }
 
-func TestGenerateSBOMVendorSymlinkOutsideRootSecurityWarningAndSkip(t *testing.T) {
+func TestGenerateSBOMVendorSymlinkOutsideRootSkipsSilently(t *testing.T) {
 	tmp := t.TempDir()
 	vendorDir := filepath.Join(tmp, "vendor")
 	if err := os.MkdirAll(vendorDir, 0o755); err != nil {
@@ -145,14 +167,29 @@ func TestGenerateSBOMVendorSymlinkOutsideRootSecurityWarningAndSkip(t *testing.T
 	}
 
 	out := buf.String()
-
-	_ = out
+	if out != "" {
+		t.Fatalf("external symlink emitted a warning: %q", out)
+	}
 
 	if len(sbomDoc.Components) != 1 {
 		t.Fatalf("expected 1 vendor component (symlink entry itself), got %d", len(sbomDoc.Components))
 	}
 	if sbomDoc.Components[0].Name != "libout_link" {
 		t.Fatalf("expected libout_link component, got %s", sbomDoc.Components[0].Name)
+	}
+	if len(sbomDoc.Components[0].Hashes) != 1 || sbomDoc.Components[0].Hashes[0].Content == "" {
+		t.Fatalf("external symlink component has no link hash: %+v", sbomDoc.Components[0].Hashes)
+	}
+	linkHash := sbomDoc.Components[0].Hashes[0].Content
+	if err := os.WriteFile(filepath.Join(outside, "README.md"), []byte("changed outside content"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	updatedSBOM, err := Generate(tmp, "vendor", "2.2.0 NEXUS", &config.Config{}, "x86_64-linux-gnu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := updatedSBOM.Components[0].Hashes[0].Content; got != linkHash {
+		t.Fatalf("external target content affected symlink hash: got %q, want %q", got, linkHash)
 	}
 
 }
