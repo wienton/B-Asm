@@ -1,0 +1,4 @@
+fn main() {
+    return 42
+    let unreachable: u64 = 1
+}
