@@ -45,6 +45,8 @@ var supportedToolchains = map[string]struct{}{
 	"ld":    {},
 }
 
+var configTemplateVariablePattern = regexp.MustCompile(`\$\{([A-Za-z0-9_]+)\}`)
+
 type IsolationMode string
 
 type CacheMode string
@@ -108,7 +110,7 @@ func loadTOML(path string, data []byte, cfg *Config) error {
 	if err := toml.Unmarshal(data, cfg); err != nil {
 		return NewErrorLocation(ErrorParseTOML, path, 0, "toml", err.Error(), "Use valid TOML syntax and retry.")
 	}
-	if bytes.Index(data, depBuildMarker) < 0 {
+	if !bytes.Contains(data, depBuildMarker) {
 		cfg.DepBuild.Enabled = true
 	}
 	return nil
@@ -117,11 +119,6 @@ func loadTOML(path string, data []byte, cfg *Config) error {
 func isConfigFilePath(path string) bool {
 	ext := strings.ToLower(filepath.Ext(path))
 	return ext == ".toml" || ext == ".yaml" || ext == ".yml"
-}
-
-func isTOMLPath(path string) bool {
-	ext := strings.ToLower(filepath.Ext(path))
-	return ext == ".toml"
 }
 
 func (m *IsolationMode) UnmarshalYAML(node *yaml.Node) error {
@@ -883,8 +880,7 @@ func GenerateConfigH(templatePath, outputPath string, cfg *Config) error {
 }
 
 func expandConfigTemplate(content string, cfg *Config) string {
-	pattern := regexp.MustCompile(`\$\{([A-Za-z0-9_]+)\}`)
-	return pattern.ReplaceAllStringFunc(content, func(token string) string {
+	return configTemplateVariablePattern.ReplaceAllStringFunc(content, func(token string) string {
 		name := strings.TrimSuffix(strings.TrimPrefix(token, "${"), "}")
 		if value, ok := lookupConfigValue(cfg, name); ok {
 			return value
