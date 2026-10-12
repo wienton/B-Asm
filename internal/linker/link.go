@@ -57,7 +57,6 @@ var (
 	preferredLinker string
 	hasLld          bool
 	hasMold         bool
-	hasGold         bool
 	toolPathCache   = &sync.Map{}
 	bufferPool      = sync.Pool{New: func() any { return new(bytes.Buffer) }}
 	extMap          = map[string]bool{
@@ -120,8 +119,6 @@ func detectLinker() {
 				hasLld = true
 			case "mold":
 				hasMold = true
-			case "gold":
-				hasGold = true
 			}
 			return
 		}
@@ -158,7 +155,6 @@ func ResetLinkerDetection() {
 	preferredLinker = ""
 	hasLld = false
 	hasMold = false
-	hasGold = false
 	toolPathCache = &sync.Map{}
 }
 
@@ -179,11 +175,6 @@ func useZig() bool {
 
 func SetPreferredLinker(s string) {
 	PreferredLinker = strings.ToLower(strings.TrimSpace(s))
-}
-
-func isWasmTarget() bool {
-	w, _, _ := getTargetInfo()
-	return w
 }
 
 func getLdFlags() []string {
