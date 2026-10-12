@@ -37,6 +37,9 @@ func discoverSourceFiles(root string) ([]discoveredSourceFile, error) {
 			return err
 		}
 		if entry.IsDir() {
+			if skipSourceDiscoveryDirectory(entry.Name()) {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		if entry.Type()&os.ModeSymlink != 0 {
@@ -61,4 +64,13 @@ func discoverSourceFiles(root string) ([]discoveredSourceFile, error) {
 		return nil, err
 	}
 	return files, nil
+}
+
+func skipSourceDiscoveryDirectory(name string) bool {
+	switch name {
+	case ".git", ".fz_objs", ".fz_cache":
+		return true
+	default:
+		return false
+	}
 }
