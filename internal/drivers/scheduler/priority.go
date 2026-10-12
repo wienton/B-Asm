@@ -113,11 +113,3 @@ func (pq *priorityQueues) dequeue() (Task, bool) {
 	}
 	return Task{}, false
 }
-
-func (pq *priorityQueues) pending() uint64 {
-	var total uint64
-	for i := 0; i < numPriorities; i++ {
-		total += uint64(pq.counts[i].Load())
-	}
-	return total
-}
