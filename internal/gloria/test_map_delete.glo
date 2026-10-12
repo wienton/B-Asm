@@ -1,0 +1,47 @@
+/*
+ * Copyright (c) 2026 forgezero-cli
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+module "collections.glo"
+
+fn main() {
+    let map: Map<str, u64> = map_new()
+    let inserted_alpha: u64 = map_set(map, "alpha", 11)
+    let inserted_beta: u64 = map_set(map, "beta", 23)
+    let deleted: u64 = map_delete(map, "alpha")
+    let missing: u64 = map.delete("alpha")
+    let length_after_delete: u64 = map_len(map)
+    let inserted_gamma: u64 = map_set(map, "gamma", 5)
+    let length_after_reinsert: u64 = map_len(map)
+    let found: u64 = map_contains(map, "alpha")
+    let retained: u64 = map_get(map, "beta")
+    if deleted != 1 {
+        return 1
+    }
+    if missing != 0 {
+        return 2
+    }
+    if found {
+        return 3
+    }
+    if length_after_delete != 1 {
+        return 4
+    }
+    if length_after_reinsert != 2 {
+        return 5
+    }
+    return retained + length_after_reinsert
+}
