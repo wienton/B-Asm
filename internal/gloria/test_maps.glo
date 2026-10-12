@@ -1,0 +1,104 @@
+/*
+ * Copyright (c) 2026 forgezero-cli
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+module "collections.glo"
+
+fn create_map() -> Map<str, u64> {
+    let map: Map<str, u64> = map_new()
+    return map
+}
+
+fn map_size(map: Map<ptr<u8>, u64>) -> u64 {
+    return map_len(map)
+}
+
+fn test_float_map() -> u64 {
+    let map: Map<str, f32> = map_new()
+    let value: f32 = 1.5
+    let inserted: u64 = map_set(map, "ratio", value)
+    let loaded: f32 = map_get(map, "ratio")
+    if loaded != value {
+        return 1
+    }
+    return 0
+}
+
+fn test_pointer_map() -> u64 {
+    let map: Map<str, ptr<u8>> = map_new()
+    let value: ptr<u8> = "pointer-value"
+    let inserted: u64 = map_set(map, "pointer", value)
+    let loaded: ptr<u8> = map_get(map, "pointer")
+    if loaded != value {
+        return 1
+    }
+    return 0
+}
+
+fn test_small_scalar_maps() -> u64 {
+    let map8: Map<str, u8> = map_new()
+    let value8: u8 = 8
+    let insert8: u64 = map_set(map8, "u8", value8)
+    let loaded8: u8 = map_get(map8, "u8")
+    let map16: Map<str, u16> = map_new()
+    let value16: u16 = 1600
+    let insert16: u64 = map_set(map16, "u16", value16)
+    let loaded16: u16 = map_get(map16, "u16")
+    let map32: Map<str, u32> = map_new()
+    let value32: u32 = 320000
+    let insert32: u64 = map_set(map32, "u32", value32)
+    let loaded32: u32 = map_get(map32, "u32")
+    if loaded8 != value8 || loaded16 != value16 || loaded32 != value32 {
+        return 1
+    }
+    return 0
+}
+
+fn main() {
+    let map: Map<str, u64> = create_map()
+    let first: u64 = map_set(map, "alpha", 17)
+    let second: u64 = map_set(map, "beta", 23)
+    let update: u64 = map_set(map, "alpha", 19)
+    let zero: u64 = map_set(map, "zero", 0)
+    let missing: u64 = map_contains(map, "missing")
+    let has_zero: u64 = map_contains(map, "zero")
+    let length: u64 = map_len(map)
+    let signature_length: u64 = map_size(map)
+    let value: u64 = map_get(map, "alpha")
+    let absent: u64 = map_get(map, "missing")
+    if missing || absent {
+        return 1
+    }
+    if !has_zero {
+        return 2
+    }
+    if length != 3 || signature_length != 3 {
+        return 3
+    }
+    let float_status: u64 = test_float_map()
+    if float_status {
+        return 4
+    }
+    let pointer_status: u64 = test_pointer_map()
+    if pointer_status {
+        return 5
+    }
+    let small_status: u64 = test_small_scalar_maps()
+    if small_status {
+        return 6
+    }
+    return value + length + has_zero
+}
