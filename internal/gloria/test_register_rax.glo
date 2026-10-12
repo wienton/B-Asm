@@ -1,0 +1,4 @@
+fn main() {
+    let @rax value: u64 = 7
+    return value
+}
