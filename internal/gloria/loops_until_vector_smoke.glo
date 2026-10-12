@@ -1,0 +1,16 @@
+module "collections.glo"
+
+fn main() {
+    let vector: ptr<Vector<u8>> = vector_new()
+    vector.push(97)
+    vector.push(98)
+    vector.push(44)
+    vector.push(99)
+    vector.push(100)
+    vector.push(101)
+    let total: u64 = 0
+    for part in vector until "," {
+        total += part_len
+    }
+    return total
+}
