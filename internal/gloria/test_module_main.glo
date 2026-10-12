@@ -1,0 +1,6 @@
+module "test_module_library.glo"
+module "test_module_library.glo"
+
+fn main() {
+    return public_value()
+}
