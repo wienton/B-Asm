@@ -1,0 +1,27 @@
+public {
+    struct Arena {
+        base_ptr: ptr<u8>,
+        offset: u64,
+        capacity: u64
+    }
+
+    fn arena_new(size: u64) {
+        return 0
+    }
+
+    fn (Arena) alloc(self: ptr<Arena>, bytes: u64) {
+        return 0
+    }
+
+    fn (Arena) reset(self: ptr<Arena>) {
+        return 0
+    }
+
+    fn (Arena) used(self: ptr<Arena>) {
+        return 0
+    }
+
+    fn (Arena) free(self: ptr<Arena>) {
+        return 0
+    }
+}

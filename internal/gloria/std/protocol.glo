@@ -1,0 +1,428 @@
+/*
+* Copyright (c) 2026 forgezero-cli
+*
+* This program is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* This program is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with this program. If not, see <https://www.gnu.org/licenses/>.
+*/
+
+module "mem.glo"
+
+public {
+    enum PacketType: u8 {
+        Command = 1,
+        Telemetry = 2,
+        Acknowledge = 3,
+        Error = 4
+    }
+
+    @packed struct PacketHeader {
+        packet_type: PacketType,
+        payload_len: u16,
+        sequence_id: u32,
+        checksum: u16
+    }
+
+    struct AgentStatus {
+        hostname: str,
+        cpu_load: f32,
+        mem_free: u64,
+        uptime_sec: u64
+    }
+
+    const PACKET_COMMAND: u8 = 1
+    const PACKET_TELEMETRY: u8 = 2
+    const PACKET_ACK: u8 = 3
+    const COMMAND_PING: u8 = 1
+    const COMMAND_GET_STATUS: u8 = 2
+
+    fn protocol_write_header(buffer: ptr<u8>, packet_type: u8, payload_length: u16, sequence: u32) -> u64 {
+        let length_destination: ptr<u8> = buffer + 1
+        let sequence_destination: ptr<u8> = buffer + 3
+        let checksum_high: ptr<u8> = buffer + 7
+        let checksum_low: ptr<u8> = buffer + 8
+        let length_source: ptr<u16> = addr_of(payload_length)
+        let sequence_source: ptr<u32> = addr_of(sequence)
+        let length_written: u64 = protocol_write_u16_be(length_destination, length_source)
+        let sequence_written: u64 = protocol_write_u32_be(sequence_destination, sequence_source)
+        unsafe {
+            poke(buffer, packet_type)
+            poke(checksum_high, 0)
+            poke(checksum_low, 0)
+        }
+        return 9
+    }
+
+    fn protocol_write_ping(buffer: ptr<u8>, sequence: u32) -> u64 {
+        let payload: ptr<u8> = buffer + 9
+        let header_length: u64 = protocol_write_header(buffer, PACKET_COMMAND, 1, sequence)
+        unsafe {
+            poke(payload, COMMAND_PING)
+        }
+        return 10
+    }
+
+    fn protocol_write_ack(buffer: ptr<u8>, sequence: u32) -> u64 {
+        let header_length: u64 = protocol_write_header(buffer, PACKET_ACK, 0, sequence)
+        return 9
+    }
+
+    fn protocol_write_command(buffer: ptr<u8>, command_type: u8, payload: ptr<u8>, payload_len: u16) -> u64 {
+        let mut payload_length: u16 = payload_len
+        payload_length += 1
+        let header_length: u64 = protocol_write_header(buffer, PACKET_COMMAND, payload_length, 0)
+        let command_pointer: ptr<u8> = buffer + 9
+        let command_payload: ptr<u8> = buffer + 10
+        let payload_len_u64: u64 = 0
+        let payload_len_source_typed: ptr<u16> = addr_of(payload_len)
+        let payload_len_destination_typed: ptr<u64> = addr_of(payload_len_u64)
+        let payload_len_source: ptr<u8> = ptr_cast(payload_len_source_typed)
+        let payload_len_destination: ptr<u8> = ptr_cast(payload_len_destination_typed)
+        unsafe { poke(command_pointer, command_type) }
+        let copied_length: u64 = mem_copy(payload_len_destination, payload_len_source, 2)
+        let copied: u64 = mem_copy(command_payload, payload, payload_len_u64)
+        let mut frame_length: u64 = payload_len_u64
+        frame_length += 10
+        return frame_length
+    }
+
+    fn protocol_write_status_hostname(payload: ptr<u8>, status: AgentStatus) -> u64 {
+        let hostname: str = status.hostname
+        let hostname_data: ptr<u8> = hostname.data
+        let copied: u64 = mem_copy(payload, hostname_data, 8)
+        return copied
+    }
+
+    fn protocol_write_status_cpu(payload: ptr<u8>, status: AgentStatus) -> u64 {
+        let destination: ptr<u8> = payload + 8
+        let source: ptr<f32> = addr_of(status, cpu_load)
+        let bits: ptr<u32> = ptr_cast(source)
+        return protocol_write_u32_be(destination, bits)
+    }
+
+    fn protocol_write_status_memory(payload: ptr<u8>, status: AgentStatus) -> u64 {
+        let destination: ptr<u8> = payload + 12
+        let source: ptr<u64> = addr_of(status, mem_free)
+        let source_bytes: ptr<u8> = ptr_cast(source)
+        let low_source: ptr<u32> = ptr_cast(source_bytes)
+        let high_source: ptr<u32> = low_source + 1
+        let high_destination: ptr<u8> = destination
+        let low_destination: ptr<u8> = destination + 4
+        let high_written: u64 = protocol_write_u32_be(high_destination, high_source)
+        let low_written: u64 = protocol_write_u32_be(low_destination, low_source)
+        return 8
+    }
+
+    fn protocol_write_status_uptime(payload: ptr<u8>, status: AgentStatus) -> u64 {
+        let destination: ptr<u8> = payload + 20
+        let source: ptr<u64> = addr_of(status, uptime_sec)
+        let source_bytes: ptr<u8> = ptr_cast(source)
+        let low_source: ptr<u32> = ptr_cast(source_bytes)
+        let high_source: ptr<u32> = low_source + 1
+        let high_destination: ptr<u8> = destination
+        let low_destination: ptr<u8> = destination + 4
+        let high_written: u64 = protocol_write_u32_be(high_destination, high_source)
+        let low_written: u64 = protocol_write_u32_be(low_destination, low_source)
+        return 8
+    }
+
+    fn protocol_write_telemetry(buffer: ptr<u8>, sequence: u32, status: AgentStatus) -> u64 {
+        let payload: ptr<u8> = buffer + 9
+        let header_length: u64 = protocol_write_header(buffer, PACKET_TELEMETRY, 28, sequence)
+        let hostname_copied: u64 = protocol_write_status_hostname(payload, status)
+        let cpu_copied: u64 = protocol_write_status_cpu(payload, status)
+        let memory_copied: u64 = protocol_write_status_memory(payload, status)
+        let uptime_copied: u64 = protocol_write_status_uptime(payload, status)
+        return 37
+    }
+
+    fn protocol_read_header(buffer: ptr<u8>) -> PacketHeader {
+        let mut header: PacketHeader = 0
+        let header_pointer: ptr<PacketHeader> = addr_of(header)
+        let filled: u64 = protocol_fill_header(header_pointer, buffer)
+        return header
+    }
+
+    fn protocol_read_u16_be(source: ptr<u8>) -> u16 {
+        let high_pointer: ptr<u8> = source
+        let low_pointer: ptr<u8> = source + 1
+        let mut value: u16 = 0
+        let value_typed: ptr<u16> = addr_of(value)
+        let value_bytes: ptr<u8> = ptr_cast(value_typed)
+        let value_low: ptr<u8> = value_bytes
+        let value_high: ptr<u8> = value_bytes + 1
+        let mut high: u8 = 0
+        let mut low: u8 = 0
+        unsafe {
+            high = peek(high_pointer)
+            low = peek(low_pointer)
+            poke(value_low, low)
+            poke(value_high, high)
+        }
+        return value
+    }
+
+    fn protocol_read_u32_be(source: ptr<u8>) -> u32 {
+        let source_byte0: ptr<u8> = source
+        let source_byte1: ptr<u8> = source + 1
+        let source_byte2: ptr<u8> = source + 2
+        let source_byte3: ptr<u8> = source + 3
+        let mut value: u32 = 0
+        let value_typed: ptr<u32> = addr_of(value)
+        let value_bytes: ptr<u8> = ptr_cast(value_typed)
+        let destination_byte0: ptr<u8> = value_bytes
+        let destination_byte1: ptr<u8> = value_bytes + 1
+        let destination_byte2: ptr<u8> = value_bytes + 2
+        let destination_byte3: ptr<u8> = value_bytes + 3
+        let mut byte0: u8 = 0
+        let mut byte1: u8 = 0
+        let mut byte2: u8 = 0
+        let mut byte3: u8 = 0
+        unsafe {
+            byte0 = peek(source_byte0)
+            byte1 = peek(source_byte1)
+            byte2 = peek(source_byte2)
+            byte3 = peek(source_byte3)
+            poke(destination_byte0, byte3)
+            poke(destination_byte1, byte2)
+            poke(destination_byte2, byte1)
+            poke(destination_byte3, byte0)
+        }
+        return value
+    }
+
+    fn protocol_write_u16_be(destination: ptr<u8>, source: ptr<u16>) -> u64 {
+        let source_bytes: ptr<u8> = ptr_cast(source)
+        let source_low: ptr<u8> = source_bytes
+        let source_high: ptr<u8> = source_bytes + 1
+        let mut low: u8 = 0
+        let mut high: u8 = 0
+        let destination_high: ptr<u8> = destination
+        let destination_low: ptr<u8> = destination + 1
+        unsafe {
+            low = peek(source_low)
+            high = peek(source_high)
+            poke(destination_high, high)
+            poke(destination_low, low)
+        }
+        return 2
+    }
+
+    fn protocol_write_u32_be(destination: ptr<u8>, source: ptr<u32>) -> u64 {
+        let source_bytes: ptr<u8> = ptr_cast(source)
+        let source0: ptr<u8> = source_bytes
+        let source1: ptr<u8> = source_bytes + 1
+        let source2: ptr<u8> = source_bytes + 2
+        let source3: ptr<u8> = source_bytes + 3
+        let mut byte0: u8 = 0
+        let mut byte1: u8 = 0
+        let mut byte2: u8 = 0
+        let mut byte3: u8 = 0
+        let destination0: ptr<u8> = destination
+        let destination1: ptr<u8> = destination + 1
+        let destination2: ptr<u8> = destination + 2
+        let destination3: ptr<u8> = destination + 3
+        unsafe {
+            byte0 = peek(source0)
+            byte1 = peek(source1)
+            byte2 = peek(source2)
+            byte3 = peek(source3)
+            poke(destination0, byte3)
+            poke(destination1, byte2)
+            poke(destination2, byte1)
+            poke(destination3, byte0)
+        }
+        return 4
+    }
+
+    fn protocol_write_u64_be(destination: ptr<u8>, source: ptr<u64>) -> u64 {
+        let source_bytes: ptr<u8> = ptr_cast(source)
+        let low_source: ptr<u32> = ptr_cast(source_bytes)
+        let high_source: ptr<u32> = low_source + 1
+        let high_destination: ptr<u8> = destination
+        let low_destination: ptr<u8> = destination + 4
+        let high_written: u64 = protocol_write_u32_be(high_destination, high_source)
+        let low_written: u64 = protocol_write_u32_be(low_destination, low_source)
+        return 8
+    }
+
+    fn protocol_read_u64_be(source: ptr<u8>) -> u64 {
+        let high: u32 = protocol_read_u32_be(source)
+        let low_source: ptr<u8> = source + 4
+        let low: u32 = protocol_read_u32_be(low_source)
+        let mut value: u64 = 0
+        let value_pointer: ptr<u64> = addr_of(value)
+        let value_bytes: ptr<u8> = ptr_cast(value_pointer)
+        let low_destination: ptr<u8> = value_bytes
+        let high_destination: ptr<u8> = value_bytes + 4
+        let low_pointer: ptr<u32> = addr_of(low)
+        let high_pointer: ptr<u32> = addr_of(high)
+        let low_copied: u64 = mem_copy(low_destination, low_pointer, 4)
+        let high_copied: u64 = mem_copy(high_destination, high_pointer, 4)
+        return value
+    }
+
+    fn protocol_fill_header(header: ptr<PacketHeader>, buffer: ptr<u8>) -> u64 {
+        let destination: ptr<u8> = ptr_cast(header)
+        let tag_copied: u64 = mem_copy(destination, buffer, 1)
+        let length_copied: u64 = protocol_fill_u16_field(header, buffer, 1, 1)
+        let sequence_copied: u64 = protocol_fill_u32_field(header, buffer, 3, 3)
+        let checksum_copied: u64 = protocol_fill_u16_field(header, buffer, 7, 7)
+        return 9
+    }
+
+    fn protocol_fill_u16_field(header: ptr<PacketHeader>, buffer: ptr<u8>, destination_offset: u64, source_offset: u64) -> u64 {
+        let header_bytes: ptr<u8> = ptr_cast(header)
+        let destination: ptr<u8> = header_bytes + destination_offset
+        let source: ptr<u8> = buffer + source_offset
+        let value: u16 = protocol_read_u16_be(source)
+        let value_pointer: ptr<u16> = addr_of(value)
+        let copied: u64 = mem_copy(destination, value_pointer, 2)
+        return copied
+    }
+
+    fn protocol_fill_u32_field(header: ptr<PacketHeader>, buffer: ptr<u8>, destination_offset: u64, source_offset: u64) -> u64 {
+        let header_bytes: ptr<u8> = ptr_cast(header)
+        let destination: ptr<u8> = header_bytes + destination_offset
+        let source: ptr<u8> = buffer + source_offset
+        let value: u32 = protocol_read_u32_be(source)
+        let value_pointer: ptr<u32> = addr_of(value)
+        let copied: u64 = mem_copy(destination, value_pointer, 4)
+        return copied
+    }
+
+    fn protocol_read_cpu_load(buffer: ptr<u8>) -> f32 {
+        let cpu_bytes: ptr<u8> = buffer + 17
+        let bits: u32 = protocol_read_u32_be(cpu_bytes)
+        let bits_pointer: ptr<u32> = addr_of(bits)
+        let cpu_pointer: ptr<f32> = ptr_cast(bits_pointer)
+        let mut value: f32 = 0
+        unsafe { value = peek(cpu_pointer) }
+        return value
+    }
+
+    fn protocol_read_mem_free(buffer: ptr<u8>) -> u64 {
+        let memory_bytes: ptr<u8> = buffer + 21
+        let high: u32 = protocol_read_u32_be(memory_bytes)
+        let low_bytes: ptr<u8> = memory_bytes + 4
+        let low: u32 = protocol_read_u32_be(low_bytes)
+        let mut value: u64 = 0
+        let value_pointer: ptr<u64> = addr_of(value)
+        let value_bytes: ptr<u8> = ptr_cast(value_pointer)
+        let low_destination: ptr<u8> = value_bytes
+        let high_destination: ptr<u8> = value_bytes + 4
+        let low_pointer: ptr<u32> = addr_of(low)
+        let high_pointer: ptr<u32> = addr_of(high)
+        let low_copied: u64 = mem_copy(low_destination, low_pointer, 4)
+        let high_copied: u64 = mem_copy(high_destination, high_pointer, 4)
+        return value
+    }
+
+    fn protocol_read_uptime(buffer: ptr<u8>) -> u64 {
+        let uptime_bytes: ptr<u8> = buffer + 29
+        return protocol_read_u64_be(uptime_bytes)
+    }
+
+    fn protocol_read_hostname(buffer: ptr<u8>) -> str {
+        let hostname: ptr<u8> = buffer + 9
+        return hostname, 8
+    }
+
+    fn protocol_read_agent_status(buffer: ptr<u8>) -> AgentStatus {
+        let mut status: AgentStatus = 0
+        let hostname: str = protocol_read_hostname(buffer)
+        let cpu_load: f32 = protocol_read_cpu_load(buffer)
+        let mem_free: u64 = protocol_read_mem_free(buffer)
+        let uptime_sec: u64 = protocol_read_uptime(buffer)
+        status.hostname = hostname
+        status.cpu_load = cpu_load
+        status.mem_free = mem_free
+        status.uptime_sec = uptime_sec
+        return status
+    }
+
+    fn protocol_read_exact(connection: u64, buffer: ptr<u8>, length: u64) -> u64 {
+        unsafe {
+            let zero: u64 = 0
+            let count: u64 = syscall(0, connection, buffer, length)
+            if count > 0xfffffffffffff000 {
+                return zero
+            }
+            if count == length {
+                return count
+            }
+            if count == zero {
+                return zero
+            }
+            let destination: ptr<u8> = buffer + count
+            let mut remaining: u64 = length
+            remaining -= count
+            let tail: u64 = protocol_read_exact(connection, destination, remaining)
+            if tail == remaining {
+                return length
+            }
+        }
+        return 0
+    }
+
+    fn protocol_write_all(connection: u64, buffer: ptr<u8>, length: u64) -> u64 {
+        unsafe {
+            let zero: u64 = 0
+            let count: u64 = syscall(44, connection, buffer, length, 16384, 0, 0)
+            if count > 0xfffffffffffff000 {
+                return zero
+            }
+            if count == length {
+                return count
+            }
+            if count == zero {
+                return zero
+            }
+            let source: ptr<u8> = buffer + count
+            let mut remaining: u64 = length
+            remaining -= count
+            let tail: u64 = protocol_write_all(connection, source, remaining)
+            if tail == remaining {
+                return length
+            }
+        }
+        return 0
+    }
+
+    fn protocol_read_type(buffer: ptr<u8>) -> u8 {
+        unsafe {
+            let packet_type: u8 = peek(buffer)
+            return packet_type
+        }
+    }
+
+    fn protocol_read_byte(buffer: ptr<u8>, offset: u64) -> u8 {
+        let address: ptr<u8> = buffer + offset
+        unsafe {
+            let value: u8 = peek(address)
+            return value
+        }
+    }
+
+    fn protocol_read_payload_byte(buffer: ptr<u8>) -> u64 {
+        let payload: ptr<u8> = buffer + 9
+        unsafe {
+            let value: u8 = peek(payload)
+            return value
+        }
+    }
+
+    fn protocol_read_sequence(buffer: ptr<u8>) -> u32 {
+        let sequence: ptr<u8> = buffer + 3
+        return protocol_read_u32_be(sequence)
+    }
+}

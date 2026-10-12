@@ -1,0 +1,13 @@
+public {
+    fn mem_copy(destination: ptr<u8>, source: ptr<u8>, length: u64) -> u64 {
+        return 0
+    }
+
+    fn mem_set(destination: ptr<u8>, value: u8, length: u64) -> u64 {
+        return 0
+    }
+
+    fn mem_cmp(left: ptr<u8>, right: ptr<u8>, length: u64) -> u64 {
+        return 0
+    }
+}

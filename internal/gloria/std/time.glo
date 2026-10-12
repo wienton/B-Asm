@@ -1,0 +1,14 @@
+public {
+    fn sleep_sec(seconds: u64) -> u64 {
+        let mut request: ptr<u64> = 1
+        let mut result: u64 = 0
+        unsafe {
+            request = syscall(9, 0, 4096, 3, 34, 0, 0)
+            let nanoseconds: ptr<u64> = request + 1
+            poke(request, seconds)
+            poke(nanoseconds, 0)
+            result = syscall(35, request, 0) |? eprint("nanosleep failed\n")
+        }
+        return result
+    }
+}
