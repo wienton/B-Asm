@@ -1,0 +1,75 @@
+module "collections.glo"
+module "concurrency.glo"
+
+const PORT_HOST: u64 = 8080
+const PORT_NETWORK_ORDER: u16 = 36895
+
+fn handle_interrupt(signal: u64) {
+    let message: ptr<u8> = "ForgeZero Gloria echo server shutting down\n"
+    unsafe {
+        syscall(1, 2, message, 43)
+        return syscall(231, 0)
+    }
+}
+
+fn signal_restorer() {
+    unsafe {
+        syscall(15)
+    }
+    return 0
+}
+
+fn install_interrupt_handler() {
+    let action: ptr<u64> = syscall(9, 0, 4096, 3, 34, 0, 0) |? eprint("mmap failed\n")
+    let handler: fn_ptr<u64 -> u64> = &handle_interrupt
+    let restorer_handler: fn_ptr<->u64> = &signal_restorer
+    let flags: ptr<u64> = action + 1
+    let restorer: ptr<u64> = action + 2
+    let mask: ptr<u64> = action + 3
+    unsafe {
+        poke(action, handler)
+        poke(flags, 0x04000000)
+        poke(restorer, restorer_handler)
+        poke(mask, 0)
+        syscall(13, 2, action, 0, 8) |? eprint("sigaction failed\n")
+    }
+    return 0
+}
+
+fn create_listener() {
+    let address: ptr<u16> = syscall(9, 0, 4096, 3, 34, 0, 0) |? eprint("mmap failed\n")
+    let port_address: ptr<u16> = address + 1
+    let listener: u64 = syscall(41, 2, 1, 0) |? eprint("socket failed\n")
+    unsafe {
+        poke(address, 2)
+        poke(port_address, PORT_NETWORK_ORDER)
+        syscall(49, listener, address, 16) |? eprint("bind failed\n")
+        syscall(50, listener, 64) |? eprint("listen failed\n")
+    }
+    return listener
+}
+
+fn main() {
+    let listener: u64 = create_listener()
+    let mut connection: u64 = 0
+    let alive: u64 = 1
+    let mut request: ptr<u8> = 1
+    let request_buffer: ptr<Vector<u8>> = vector_new()
+    let signal_installed: u64 = install_interrupt_handler()
+    print("ForgeZero Gloria echo server listening on port ", PORT_HOST, "\n")
+    while alive {
+        connection = syscall(43, listener, 0, 0) |? eprint("accept failed\n")
+        fiber {
+            request = file.fd(connection) >> .read_all() |? eprint("read failed\n")
+            for line in request until "\n" {
+                request_buffer.extend(line, line_len) |? eprint("buffer append failed\n")
+                request_buffer.extend("\n", 1) |? eprint("buffer append failed\n")
+                file.fd(connection) >> .write(line) |? eprint("write failed\n")
+                file.fd(connection) >> .write("\n") |? eprint("write failed\n")
+            }
+            file.fd(connection) >> .close() |? eprint("close failed\n")
+        }
+        yield
+    }
+    return 0
+}
