@@ -1,0 +1,22 @@
+module "collections.glo"
+
+fn main() {
+    let arena: ptr<Arena> = arena_new(384)
+    let map: ptr<HashMap> = hashmap_new()
+    map.on(arena)
+    let key1: ptr<u8> = "key-1"
+    let key2: ptr<u8> = "key-2"
+    let key3: ptr<u8> = "key-3"
+    let key4: ptr<u8> = "key-4"
+    let key5: ptr<u8> = "key-5"
+    let key6: ptr<u8> = "key-6"
+    map.insert(key1, 11)
+    map.insert(key2, 22)
+    map.insert(key3, 33)
+    map.insert(key4, 44)
+    map.insert(key5, 55)
+    map.insert(key6, 66)
+    let found: u64 = map.get(key6)
+    let used: u64 = arena.used()
+    return found + used
+}
