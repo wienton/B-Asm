@@ -235,14 +235,15 @@ func HashDirWithRoot(rootAbs, dir string) (string, error) {
 
 func HashDirDigest(rootAbs, dir string) ([32]byte, error) {
 	var out [32]byte
-	dirAbs, err := resolveOrAbs(dir)
+	rootEval, err := ResolveSecurePath(rootAbs)
 	if err != nil {
 		return out, ErrHashRead
 	}
-	rootEval, _ := ResolveSecurePath(rootAbs)
-	if rootEval == "" {
-		rootEval = filepath.Clean(rootAbs)
+	dirEval, err := ResolveSecurePath(dir)
+	if err != nil || !pathWithinRoot(rootEval, dirEval) {
+		return out, ErrHashRead
 	}
+	dirAbs := dirEval
 	var files []string
 	walkErr := filepath.Walk(dirAbs, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
