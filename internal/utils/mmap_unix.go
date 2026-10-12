@@ -21,16 +21,22 @@
 package utils
 
 import (
-	"syscall"
+	"os"
 
 	"golang.org/x/sys/unix"
 )
 
 func mmapFile(fd int, size int64) ([]byte, error) {
+	if fd < 0 {
+		return nil, os.ErrInvalid
+	}
 	if size <= 0 || size > int64(^uint(0)>>1) {
 		return nil, ErrHashSize
 	}
 	sizeInt := int(size)
+	if int64(sizeInt) != size {
+		return nil, ErrHashSize
+	}
 	data, err := unix.Mmap(fd, 0, sizeInt, unix.PROT_READ, unix.MAP_SHARED)
 	if err != nil {
 		return nil, err
@@ -55,12 +61,4 @@ func getFileDescriptor(f interface {
 	Fd() uintptr
 }) int {
 	return int(f.Fd())
-}
-
-func lockFileShared(fd int) error {
-	return syscall.Flock(fd, syscall.LOCK_SH)
-}
-
-func unlockFile(fd int) error {
-	return syscall.Flock(fd, syscall.LOCK_UN)
 }
