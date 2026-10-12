@@ -107,7 +107,7 @@ func discoverSourceFiles(root string) ([]discoveredSourceFile, error) {
 				}
 				path := joinSourcePath(directory.path, name)
 				if info.mode&unix.S_IFMT == unix.S_IFDIR {
-					if isLink {
+					if isLink || skipSourceDiscoveryDirectory(name) {
 						offset += recordLength
 						continue
 					}
@@ -199,5 +199,14 @@ func readDirectoryEntries(fd int, buffer []byte) (int, error) {
 func closeSourceDirectories(stack []sourceDirectory) {
 	for _, directory := range stack {
 		unix.Close(directory.fd)
+	}
+}
+
+func skipSourceDiscoveryDirectory(name string) bool {
+	switch name {
+	case ".git", ".fz_objs", ".fz_cache":
+		return true
+	default:
+		return false
 	}
 }
