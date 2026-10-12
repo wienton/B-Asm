@@ -22,3 +22,7 @@ package utils
 func HashBB64Asm(data []byte, seed uint64) uint64 {
 	return hashBB64Scalar(data, seed)
 }
+
+func HashBB64AsmAVX512(data []byte, seed uint64) uint64 {
+	return hashBB64Scalar(data, seed)
+}
