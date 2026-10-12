@@ -101,7 +101,7 @@ cc = ["-O2"]
 		b.Fatal(err)
 	}
 	b.ReportAllocs()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		clearConfigCache()
 		if _, err := Load(path); err != nil {
 			b.Fatal(err)
@@ -125,7 +125,7 @@ cc = ["-O2"]
 		b.Fatal(err)
 	}
 	b.ReportAllocs()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		if _, err := Load(path); err != nil {
 			b.Fatal(err)
 		}
