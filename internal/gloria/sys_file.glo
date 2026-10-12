@@ -1,0 +1,32 @@
+public {
+    const FILE_O_RDONLY: u64 = 0
+    const FILE_O_WRONLY: u64 = 1
+    const FILE_O_RDWR: u64 = 2
+    const FILE_O_CREAT: u64 = 64
+    const FILE_O_TRUNC: u64 = 512
+    const FILE_O_APPEND: u64 = 1024
+
+    fn file_open_syscall(name: ptr<u8>, flags: u64, permission: u64) {
+        unsafe {
+            return syscall(2, name, flags, permission)
+        }
+    }
+
+    fn file_read_syscall(fd: u64, buffer: ptr<u8>, count: u64) {
+        unsafe {
+            return syscall(0, fd, buffer, count)
+        }
+    }
+
+    fn file_write_syscall(fd: u64, buffer: ptr<u8>, count: u64) {
+        unsafe {
+            return syscall(1, fd, buffer, count)
+        }
+    }
+
+    fn file_mmap_syscall(address: u64, length: u64, protection: u64, flags: u64, fd: u64, offset: u64) {
+        unsafe {
+            return syscall(9, address, length, protection, flags, fd, offset)
+        }
+    }
+}
