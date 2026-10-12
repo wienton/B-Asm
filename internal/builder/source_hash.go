@@ -18,7 +18,10 @@
 package builder
 
 import (
+	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"unsafe"
@@ -29,6 +32,61 @@ import (
 )
 
 var sourceHashes = make(map[string]hashCacheEntry)
+
+func sameSourceContent(previous, current hashCacheEntry) bool {
+	return previous.size == current.size && previous.hash == current.hash
+}
+
+func sourceHashRelevant(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".c", ".cc", ".cpp", ".cxx", ".m", ".mm", ".s", ".asm", ".fasm", ".h", ".hh", ".hpp", ".hxx", ".inc":
+		return true
+	default:
+		return false
+	}
+}
+
+func dependencyHashesChanged(previous, current map[string]hashCacheEntry, sources []string) bool {
+	sourcePaths := make(map[string]struct{}, len(sources))
+	for _, source := range sources {
+		absolute, err := filepath.Abs(source)
+		if err == nil {
+			sourcePaths[filepath.Clean(absolute)] = struct{}{}
+		}
+	}
+	for path, oldEntry := range previous {
+		if !sourceHashRelevant(path) {
+			continue
+		}
+		absolute, err := filepath.Abs(path)
+		if err != nil {
+			continue
+		}
+		if _, isSource := sourcePaths[filepath.Clean(absolute)]; isSource {
+			continue
+		}
+		newEntry, exists := current[path]
+		if !exists || !sameSourceContent(oldEntry, newEntry) {
+			return true
+		}
+	}
+	for path := range current {
+		if !sourceHashRelevant(path) {
+			continue
+		}
+		absolute, err := filepath.Abs(path)
+		if err != nil {
+			continue
+		}
+		if _, isSource := sourcePaths[filepath.Clean(absolute)]; isSource {
+			continue
+		}
+		if _, exists := previous[path]; !exists {
+			return true
+		}
+	}
+	return false
+}
 
 func refreshSourceHashes(dirs []string) error {
 	return refreshSourceHashesWithCacheAndContext(dirs, nil, utils.BoomBoomContext{})
@@ -72,15 +130,26 @@ func refreshSourceHashesWithCacheAndContext(dirs []string, cache map[string]hash
 	}
 	paths := make([]string, 0)
 	metadata := make([]hashCacheEntry, 0)
+	seenPaths := make(map[string]struct{})
 	for _, root := range dirs {
 		if root == "" {
 			continue
 		}
 		discovered, discoverErr := discoverSourceFiles(root)
 		if discoverErr != nil {
+			if os.IsNotExist(discoverErr) {
+				continue
+			}
 			return discoverErr
 		}
 		for _, file := range discovered {
+			if !sourceHashRelevant(file.path) {
+				continue
+			}
+			if _, exists := seenPaths[file.path]; exists {
+				continue
+			}
+			seenPaths[file.path] = struct{}{}
 			paths = append(paths, file.path)
 			metadata = append(metadata, hashCacheEntry{size: file.size, modTime: file.modTime})
 		}
