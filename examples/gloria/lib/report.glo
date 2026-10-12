@@ -1,0 +1,11 @@
+private {
+    fn keep_status(value: u64) {
+        return value
+    }
+}
+
+public {
+    fn report_status(value: u64) {
+        return keep_status(value)
+    }
+}

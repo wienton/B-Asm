@@ -1,0 +1,45 @@
+module "../../internal/gloria/sys_file.glo"
+module "lib/report.glo"
+
+enum SmokeStatus: u8 { Success = 0, Failed = 1 }
+
+fn main() {
+    print("ForgeZero Gloria smoke\n")
+    return run_suite()
+}
+
+fn unused_demo() {
+    return 999
+}
+
+fn run_suite() {
+    let steps: u64 = 0
+    repeat 3 as iteration {
+        print("step ", iteration, "\n")
+        steps += 1
+    }
+
+    let expected: u8 = 71
+    let three: u64 = 3
+    let mut state: u64 = 0
+    let smoke_status: SmokeStatus = SmokeStatus.Success
+    file.open("/tmp/forgezero-gloria-smoke.txt", "w") >> .write("Gloria I/O\n") |? print("write error\n")
+    let mapped = file.open("/tmp/forgezero-gloria-smoke.txt", "r") >> .read_all() |? print("read error\n")
+    unsafe {
+        let first: u8 = peek(mapped)
+        if first == expected {
+            state = 0
+        } else {
+            state = 3
+        }
+    }
+    if steps == three {
+        print("loop passed\n")
+    } else {
+        state = 4
+    }
+    print("enum status ", smoke_status, "\n")
+    print("file first byte check complete\n")
+    let reporter: fn_ptr<u64 -> u64> = &report_status
+    return reporter(state)
+}
