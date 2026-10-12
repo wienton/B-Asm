@@ -1,0 +1,8 @@
+public {
+    const FIBER_STACK_SIZE: u64 = 4096
+
+    struct FiberContext {
+        stack_pointer: u64,
+        active: u64
+    }
+}
