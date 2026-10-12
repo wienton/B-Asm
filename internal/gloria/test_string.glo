@@ -1,0 +1,31 @@
+/* Gloria */
+
+fn main() {
+    let message = "HELLO"
+    let count: u64 = 42
+    print(message, " ", count, "\n\n")
+
+    return write()
+}
+
+fn reader() {
+    let message = "HELLO"
+    unsafe {
+        let first: u8 = peek(message)
+        return first
+    }
+}
+
+fn write() {
+    let message = "GLORIA"
+    let number = 10
+    let number_two = 15
+    let result = number + number_two
+    print("\n\n", message, "\n", result)
+    return 0
+}
+
+fn duplicate() {
+    let message = "TEST"
+    print("\t", message, "\n")
+}
