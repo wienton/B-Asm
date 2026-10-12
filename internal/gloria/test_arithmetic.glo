@@ -1,0 +1,76 @@
+fn check_u8() -> u64 {
+    let mut value: u8 = 250
+    value = value + 10
+    value = value - 1
+    value = value * 5
+    value = value / 2
+    value = value % 4
+    let expected: u8 = 3
+    if value == expected {
+        return 1
+    } else {
+        return 0
+    }
+}
+
+fn check_u16() -> u64 {
+    let mut value: u16 = 500
+    value = value + 1000
+    value = value - 300
+    value = value * 2
+    value = value / 8
+    value = value % 13
+    let expected: u16 = 1
+    if value == expected {
+        return 1
+    } else {
+        return 0
+    }
+}
+
+fn check_u32() -> u64 {
+    let mut value: u32 = 100000
+    value = value + 20000
+    value = value - 20000
+    value = value * 3
+    value = value / 10
+    value = value % 97
+    let expected: u32 = 27
+    if value == expected {
+        return 1
+    } else {
+        return 0
+    }
+}
+
+fn check_u64() -> u64 {
+    let mut value: u64 = 2 + 3 * 4 - 10 / 2 % 3
+    value = value + 15
+    value = value * 2
+    value = value - 6
+    value = value / 4
+    value = value % 5
+    let expected: u64 = 2
+    if value == expected {
+        return 1
+    } else {
+        return 0
+    }
+}
+
+fn check_f32(left: f32, right: f32) -> f32 {
+    let sum: f32 = left + right
+    let difference: f32 = left - right
+    let product: f32 = sum * difference
+    let quotient: f32 = product / right
+    let remainder: f32 = quotient % left
+    return remainder
+}
+
+fn main() {
+    let first: u64 = check_u8()
+    let second: u64 = check_u16()
+    let third: u64 = check_u32()
+    let fourth: u64 = check_u64()
+    return first + second + third + fourth
+}
