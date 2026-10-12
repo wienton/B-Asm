@@ -199,6 +199,18 @@ func TestAuditToolchain(t *testing.T) {
 	}
 }
 
+func TestParseToolVersions(t *testing.T) {
+	if got := parseVersion("NASM version 2.14.02"); got != [3]int{2, 14, 2} {
+		t.Fatalf("parsed version = %v", got)
+	}
+	if versionAtLeast(parseVersion("GNU ld (GNU Binutils) 2.40"), [3]int{2, 30, 0}) != true {
+		t.Fatal("supported GNU ld version was rejected")
+	}
+	if versionAtLeast(parseVersion("NASM version 2.14.02"), [3]int{2, 15, 0}) {
+		t.Fatal("legacy NASM version was accepted")
+	}
+}
+
 func TestScanTreeSymlinkSkip(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "t.txt")
