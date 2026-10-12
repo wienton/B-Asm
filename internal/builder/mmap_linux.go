@@ -21,17 +21,24 @@
 package builder
 
 import (
+	"os"
 	"syscall"
 
 	"github.com/forgezero-cli/ForgeZero/internal/logger"
 )
 
 func mmapFile(fd int, size int) ([]byte, error) {
+	if fd < 0 || size <= 0 {
+		return nil, os.ErrInvalid
+	}
 	logger.Debug("MAP_POPULATE enabled for mmap\n")
 	return syscall.Mmap(fd, 0, size, syscall.PROT_READ, syscall.MAP_SHARED|syscall.MAP_POPULATE)
 }
 
 func munmapFile(data []byte) error {
+	if len(data) == 0 {
+		return nil
+	}
 	return syscall.Munmap(data)
 }
 
