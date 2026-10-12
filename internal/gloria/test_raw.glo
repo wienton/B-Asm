@@ -1,0 +1,6 @@
+fn main() {
+    unsafe {
+        raw { 0x90, 0x90 }
+    }
+    return 7
+}
