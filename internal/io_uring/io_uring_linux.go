@@ -140,6 +140,9 @@ func initIoUring() {
 }
 
 func initRing() error {
+	if ioUringSetupEntries == 0 {
+		return os.ErrInvalid
+	}
 	params := ioUringParams{sqEntries: ioUringSetupEntries, cqEntries: ioUringSetupEntries, flags: IORING_SETUP_COOP_TASKRUN}
 	fd, _, errno := unix.Syscall(unix.SYS_IO_URING_SETUP, uintptr(ioUringSetupEntries), uintptr(unsafe.Pointer(&params)), 0)
 	if int(fd) < 0 && errno == unix.EINVAL {
@@ -151,6 +154,11 @@ func initRing() error {
 	}
 	ringFd = int(fd)
 	logger.Debug("io_uring setup succeeded\n")
+
+	if !validateRingLayout(params) {
+		_ = unix.Close(ringFd)
+		return os.ErrInvalid
+	}
 
 	sqRingSize := int(params.sqOff.array) + int(params.sqEntries)*4
 	if sqRingSize == 0 {
@@ -200,6 +208,25 @@ func initRing() error {
 	cqes = unsafe.Slice((*ioUringCqe)(unsafe.Pointer(&cqRing[params.cqOff.cqes])), int(params.cqEntries))
 	sqes = unsafe.Slice((*ioUringSqe)(unsafe.Pointer(&sqesMem[0])), int(params.sqEntries))
 	return nil
+}
+
+func validateRingLayout(params ioUringParams) bool {
+	if params.sqEntries == 0 || params.cqEntries == 0 {
+		return false
+	}
+	if params.sqEntries > 1<<20 || params.cqEntries > 1<<20 {
+		return false
+	}
+	if params.sqOff.array > 1<<30 || params.cqOff.cqes > 1<<30 {
+		return false
+	}
+	if uint64(params.sqOff.array)+uint64(params.sqEntries)*4 > 1<<31 {
+		return false
+	}
+	if uint64(params.cqOff.cqes)+uint64(params.cqEntries)*16 > 1<<31 {
+		return false
+	}
+	return true
 }
 
 func ReadFile(path string) ([]byte, error) {
