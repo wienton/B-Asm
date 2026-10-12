@@ -184,19 +184,6 @@ func WriteTrustStore(path string, keys []string) error {
 	return store.Save(path)
 }
 
-func safeJoin(base, name string) string {
-	cleanBase := filepath.Clean(base)
-	cleanName := filepath.Clean(name)
-	if cleanName == "." || cleanName == "" {
-		return cleanBase
-	}
-	joined := filepath.Join(cleanBase, cleanName)
-	if !strings.HasPrefix(joined, cleanBase+string(os.PathSeparator)) && joined != cleanBase {
-		return cleanBase
-	}
-	return joined
-}
-
 func ensureDir(path string) error {
 	return os.MkdirAll(path, 0o755)
 }
