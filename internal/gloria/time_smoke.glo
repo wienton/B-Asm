@@ -1,0 +1,5 @@
+module "std/time.glo"
+
+fn main() {
+    return sleep_sec(0)
+}
