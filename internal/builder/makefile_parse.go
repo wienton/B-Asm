@@ -222,12 +222,8 @@ func addMakefileSource(rootDir, token string, sources map[string]struct{}) {
 
 func inferSourcesFromObjectTarget(rootDir, obj string, sources map[string]struct{}) {
 	obj = strings.TrimSpace(strings.Trim(obj, `"'`))
-	if strings.HasPrefix(obj, "./") {
-		obj = strings.TrimPrefix(obj, "./")
-	}
-	if strings.HasPrefix(obj, "objs/") {
-		obj = strings.TrimPrefix(obj, "objs/")
-	}
+	obj = strings.TrimPrefix(obj, "./")
+	obj = strings.TrimPrefix(obj, "objs/")
 	obj = strings.TrimSuffix(obj, ".o")
 	if obj == "" {
 		return
