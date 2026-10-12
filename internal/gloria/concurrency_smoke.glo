@@ -1,0 +1,18 @@
+module "concurrency.glo"
+
+fn main() {
+    let shared: u64 = 0
+    fiber {
+        shared += 2
+        print("A")
+        yield
+        shared += 3
+        print("D")
+    }
+    print("B")
+    yield
+    print("C")
+    yield
+    print("E")
+    return shared
+}
